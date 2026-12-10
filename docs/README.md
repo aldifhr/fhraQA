@@ -10,7 +10,6 @@ alongside the code they describe, so a change lands with its documentation.
 - [Connectors](./mcp-connectors.md) — sign in to remote MCP servers (Supabase, Linear, ...) for agents in FhraQA.
 - [Release process](./release.md) — release and signing setup checklist.
 - [Beta channel](../BETA.md) — the packaged Beta flavor, its isolated update feed, and how beta releases are cut.
-- [Canary workflow](./canary.md) — install, update, operate, and roll back an isolated Canary build.
 - [Accessibility](./accessibility.md) — the transcript's region, the skip control, and response announcements.
 
 Other material lives in [docs/archive](./archive/) for historical reference.

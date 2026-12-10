@@ -40,15 +40,15 @@ This produces `Fhra Cua.app`, bundle ID `com.fhra.app.cua`,
 origin `fhra-cua://app`, default home `~/.fhra-cua`, and Electron profile
 `fhra-cua`. Artifacts go to `release-cua/`. The flavor is embedded in the
 staged package before signing and cannot be changed by `FHRA_DESKTOP_FLAVOR`
-at launch. The production updater is disabled for Cua and Canary packages.
-Local macOS Cua and Canary packages use electron-builder's ad-hoc signing pass
+at launch. The production updater is disabled for Cua packages.
+Local macOS Cua packages use electron-builder's ad-hoc signing pass
 to seal the flavor's bundle identity, Info.plist, resources and nested code with
 the existing entitlements. ZIP finalization verifies that identity before and
 after extraction. Use the release signing options when a Developer ID signed
 build is required; ad-hoc signing is not release signing or notarization and
 does not guarantee that TCC grants persist across rebuilds.
 
-`--flavor canary` follows the same identity rules. Omitting the flag builds
+Omitting the `--flavor` flag builds
 production, including when the invoking shell has a source flavor set. Isolated
 flavors support macOS and Linux; Windows continues to use its existing production
 installer registration. Source development launchers keep their existing

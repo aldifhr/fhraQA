@@ -125,13 +125,6 @@ also written to the macOS app bundle so they survive quitting the app.
 Stable keeps its existing picker choices. It does not offer Beta, and a stored
 Beta preference remains inactive without being erased.
 
-## How it differs from Canary
-
-Canary is a local source build managed by `bun run canary:*` scripts and updates only
-through those scripts. Beta is a packaged release artifact: it is built, signed, and
-published by the same release workflow as stable, and it updates through
-`electron-updater` like the production app.
-
 ## Update channel isolation
 
 - Stable builds follow the `fhra` updater channel with `allowPrerelease=false` and
@@ -236,7 +229,7 @@ set to that beta version, otherwise its Windows build blocks publication.
 bun run dist:desktop:artifact -- --platform mac --target dmg --arch arm64 --flavor beta
 ```
 
-`--flavor` accepts `production` (default), `canary`, `cua`, `beta`, or `remote`, and the
+`--flavor` accepts `production` (default), `cua`, `beta`, or `remote`, and the
 `FHRA_DESKTOP_FLAVOR` env var is equivalent. The packaged `package.json` embeds the
 resolved flavor (`fhraDesktopFlavor`), so a packaged build cannot silently lose its
 identity at runtime; on packaged builds the embedded value wins over the env var.
@@ -350,7 +343,7 @@ the chats and settings it had before.
 `packages/shared/src/betaFeatures.ts` holds `BETA_ONLY_FEATURES`, the single
 list of features that ship in Beta but not in Stable. `isBetaFeatureEnabled`
 turns a listed feature off only for the `production` desktop flavor; Beta, Remote,
-Cua, Canary, development, and non-desktop hosts keep it.
+Cua, development, and non-desktop hosts keep it.
 
 To put a feature behind the list:
 
@@ -482,7 +475,7 @@ Cloudflare ingest works.
 ## Data
 
 Without an explicit import, beta starts with an empty `~/.fhra-beta` home. It
-does not copy, share, or migrate stable (`~/.fhra`) or Canary
-(`~/.fhra-canary`) data on its own. Both apps can run at the same time: the
-server binds an ephemeral port, single-instance locks are scoped per Electron
-`userData`, and provider secrets are file-scoped inside each home.
+does not copy, share, or migrate stable (`~/.fhra`) data on its own. Both apps
+can run at the same time: the server binds an ephemeral port, single-instance
+locks are scoped per Electron `userData`, and provider secrets are file-scoped
+inside each home.

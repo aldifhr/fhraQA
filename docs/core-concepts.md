@@ -146,8 +146,7 @@ workspace view, or the active open chat tab when available. If no surface handle
 macOS ⌘W confirms closing the window while the application and its running chats stay active.
 Quitting with no open window uses a native confirmation. With an open window and running chats, the quit dialog lists the work that
 will stop and offers to resume it automatically on the next launch. On macOS and Linux, a SIGINT
-or SIGTERM from a terminal or a script, such as `bun run canary:stop`, shuts the app down without
-asking.
+or SIGTERM from a terminal or a script shuts the app down without asking.
 
 After an unexpected server shutdown, FhraQA automatically continues ordinary chats that
 were actively running, using their saved conversation and provider selection. The continuation
