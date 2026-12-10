@@ -135,7 +135,7 @@ unused SDK `cdylib` output and retains `rlib`, with the same pinned source,
 compiler and native protocol revision. No candidate performance or runtime
 qualification was obtained.
 
-The benchmark exported an incomplete Fhra snapshot: it omitted
+The benchmark exported an incomplete FhraQA snapshot: it omitted
 `docs/computer-use-cua/CUA-LICENSE.txt`. Baseline Cargo completed in
 **943.080 seconds (15m43.080s)**, but the subsequent license copy failed with
 `ENOENT`. The candidate compilation and both driver probes never started.

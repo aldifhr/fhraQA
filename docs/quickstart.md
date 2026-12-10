@@ -1,15 +1,15 @@
 # Quickstart
 
-This guide takes you through Fhra's basic loop: open a repository, give one coding agent a
+This guide takes you through FhraQA's basic loop: open a repository, give one coding agent a
 concrete task, supervise the work, and review the resulting diff. You should be up and running in
 about five minutes.
 
-> **Before you begin:** install Fhra and authenticate at least one supported provider. In
+> **Before you begin:** install FhraQA and authenticate at least one supported provider. In
 > shortcuts, `mod` means Command on macOS and Ctrl on Windows or Linux.
 
 ## 1. Add a Git project
 
-Open Fhra and add a local repository.
+Open FhraQA and add a local repository.
 
 Start with a repository whose current changes are already committed or intentionally preserved. A
 clean starting state makes the agent's work much easier to review.
@@ -26,8 +26,8 @@ tasks or want stronger isolation.
 
 Select an available provider, model, and effort or reasoning option.
 
-Fhra uses the provider runtime and account configured on your machine. It does not add a separate
-Fhra model plan.
+FhraQA uses the provider runtime and account configured on your machine. It does not add a separate
+FhraQA model plan.
 
 ## 4. Give the agent a verifiable objective
 
@@ -83,7 +83,7 @@ Commit the reviewed changes when they are ready.
 
 For GitHub repositories, push the branch, inspect the final change set, and open a PR.
 
-That is Fhra's core workflow:
+That is FhraQA's core workflow:
 
 > Give one task a concrete objective, supervise the work, verify the result, and commit only what
 > you intend to keep.
@@ -94,5 +94,5 @@ That is Fhra's core workflow:
   environments, provider sessions, and Git ownership.
 - [Your first task](https://www.fhra.com/docs/getting-started/first-task) — the same workflow
   in more detail, including recovery and review.
-- [Best practices](https://www.fhra.com/docs/workflows/best-practices) — patterns Fhra
+- [Best practices](https://www.fhra.com/docs/workflows/best-practices) — patterns FhraQA
   maintainers rely on for real development work.

@@ -1,6 +1,6 @@
 # Accessibility in the workspace
 
-Fhra's interface is keyboard-first and screen-reader-conscious. These are the rules the
+FhraQA's interface is keyboard-first and screen-reader-conscious. These are the rules the
 transcript follows; when you add a surface, match them rather than inventing a local variant.
 
 ## The conversation is a named region

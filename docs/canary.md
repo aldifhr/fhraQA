@@ -8,7 +8,7 @@ from both Fhra Stable and the HMR development process.
 - App name: `Fhra Canary`
 - Bundle ID: `com.fhra.app.canary`
 - Desktop origin: `fhra-canary://app`
-- Fhra data: `~/.fhra-canary`
+- FhraQA data: `~/.fhra-canary`
 - Electron profile: `fhra-canary`
 - Managed source: `~/.cache/fhra-canary/source`
 - Runtime log: `~/.fhra-canary/canary.log`

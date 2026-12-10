@@ -16,7 +16,7 @@ Treat normalized auto-compact overrides as spawn-fixed, reusing the existing res
 
 ## Sources
 
-This patch reuses Fhra's existing spawn-profile boundary and leaves cache ownership with Claude.
+This patch reuses FhraQA's existing spawn-profile boundary and leaves cache ownership with Claude.
 
 Related Claude reports from the parent audit: [#78318](https://github.com/anthropics/claude-code/issues/78318) is related but its stale closure is not a fix, [#93901](https://github.com/anthropics/claude-code/issues/93901) concerns the ring, and [#78720](https://github.com/anthropics/claude-code/issues/78720) concerns resume cache misses on 2.1.263. No exact live-setting fix was found through 2.1.274. These are parent-audit observations, not newly verified upstream status.
 

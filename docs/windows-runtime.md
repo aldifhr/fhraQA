@@ -1,6 +1,6 @@
 # Windows runtime architecture
 
-Fhra treats Windows support as a platform boundary, not as provider-specific command handling.
+FhraQA treats Windows support as a platform boundary, not as provider-specific command handling.
 
 ```text
 Providers / Git / Desktop / Server

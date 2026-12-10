@@ -1,13 +1,13 @@
 # Core concepts
 
-Fhra becomes much easier to use once its ownership model is clear: **each task owns one body of
+FhraQA becomes much easier to use once its ownership model is clear: **each task owns one body of
 work** — its conversation, provider session, working environment, tool activity, and Git changes.
 
 ## The hierarchy
 
 | Concept          | Meaning                                                             |
 | ---------------- | ------------------------------------------------------------------- |
-| Workspace        | The complete Fhra application and the projects available in it      |
+| Workspace        | The complete FhraQA application and the projects available in it    |
 | Project          | A folder on its execution computer, preferably a Git repository     |
 | Task             | One durable unit of work inside a project                           |
 | Goal             | An explicit persistent objective attached to one task               |
@@ -102,7 +102,7 @@ decoration pauses while its chat is hidden.
   and nothing is downloaded. Search and category filters live in the URL so a filtered shelf can be
   bookmarked, and installed apps sort first. Its **Themes** tab lists
   palette packs bundled with catalog apps: a theme applies its light and dark palettes through the
-  same theme store Settings uses, and **Fhra Default** restores the stock palette. A theme from an
+  same theme store Settings uses, and **FhraQA Default** restores the stock palette. A theme from an
   app that is not added yet offers an inline app install instead of leaving the tab. Its **Plugins**
   tab connects MCP servers and lists the plugins each provider already exposes. Its **Skills** tab
   searches the skill folders discovered across providers, filters and bulk-toggles enabled skills,
@@ -149,7 +149,7 @@ will stop and offers to resume it automatically on the next launch. On macOS and
 or SIGTERM from a terminal or a script, such as `bun run canary:stop`, shuts the app down without
 asking.
 
-After an unexpected server shutdown, Fhra automatically continues ordinary chats that
+After an unexpected server shutdown, FhraQA automatically continues ordinary chats that
 were actively running, using their saved conversation and provider selection. The continuation
 asks the agent to verify existing operations before repeating them. It goes to the provider
 only, without a chat message; chats resumed after a confirmed quit continue the same way. Chats waiting for approval
@@ -164,7 +164,7 @@ thread's model picker cannot change its account in place.
 
 ## Projects
 
-A project is the folder Fhra works with. When remote connections are available, **Create project**
+A project is the folder FhraQA works with. When remote connections are available, **Create project**
 lets you name it, choose a computer, and browse a source folder on that computer. A new chat's
 **Run on** picker chooses its computer; the project picker then shows that computer's folders.
 Existing chats and drafts keep their original computer when you open work elsewhere.
@@ -273,14 +273,14 @@ using the same highlighting limit as file previews. Find, Copy code, and soft wr
 
 ### Inline visuals
 
-In Fhra and Fhra Beta, an agent can answer with a visual inside its reply: headline numbers, a bar or
+In FhraQA and FhraQA Beta, an agent can answer with a visual inside its reply: headline numbers, a bar or
 line chart, a table, a side-by-side comparison, a checklist or step list, a note, a small
 calculator, follow-up choices, or tabs that combine them. Ask for one ("show this as a chart") and
 the agent calls the `fhra_show_visual` tool, then places the visual in its answer like a
-paragraph, with text before and after it. This works with every provider that has Fhra's thread
+paragraph, with text before and after it. This works with every provider that has FhraQA's thread
 tools (see [Providers](providers.md)).
 
-Most visuals are component specs: the agent sends data, and Fhra draws it with its own
+Most visuals are component specs: the agent sends data, and FhraQA draws it with its own
 components, so a visual matches the app, the current light or dark theme, custom theme colors, and
 the chat font size. Bar charts can compare before and after on each row, with the change in
 percent. Tables sort when you click a column header and fold after ten rows.
@@ -301,13 +301,13 @@ reloads a visual.
 
 An HTML page has no border, caption, or card of its own. It sits on the chat background, spans the
 reply column, and lines up with the reply text; its title is the name screen readers announce.
-Plain headings, tables, buttons, inputs, and selects inside a page already look like Fhra,
+Plain headings, tables, buttons, inputs, and selects inside a page already look like FhraQA,
 with a visible keyboard focus ring. The tool also tells agents to draw at natural size: text that
 never scales with the column, SVG at its own size, and charts sized to their data. That guidance
-shapes the page; Fhra does not rewrite it. Pages follow theme and font size changes without
+shapes the page; FhraQA does not rewrite it. Pages follow theme and font size changes without
 reloading.
 
-Scripts in a visual run in a sandboxed frame with its own origin. They cannot read Fhra's
+Scripts in a visual run in a sandboxed frame with its own origin. They cannot read FhraQA's
 pages, your session, or your files, or open windows or dialogs, and the page's fetches and remote
 scripts, fonts, and images are blocked. WebRTC entry points are removed before page scripts.
 A visual that tries to navigate
@@ -329,12 +329,12 @@ Visuals are not included in thread exports; an exported answer shows the `fhra-v
 that placed one. Far-off HTML pages are unloaded as you scroll, so an interactive page restarts
 when you come back to it.
 
-If a connection drops while sending, Fhra shows **Checking message delivery…** while it checks the original
+If a connection drops while sending, FhraQA shows **Checking message delivery…** while it checks the original
 command's durable receipt. An accepted message is retained without resending it to the provider.
-If it was not accepted, Fhra records a rejection that also blocks a delayed copy, then restores
+If it was not accepted, FhraQA records a rejection that also blocks a delayed copy, then restores
 the draft for retry. This recovery requires a server advertising `orchestration.turn-dispatch-settlement`;
 older servers retain their existing error handling. If recovery reaches a server without that capability,
-Fhra reports that delivery is still unknown; reconnect to an updated server and check the conversation
+FhraQA reports that delivery is still unknown; reconnect to an updated server and check the conversation
 before sending again. Socket recovery restores active subscriptions
 and reports the connection as open only after the feature socket answers.
 Recovery snapshots include the last projected rollback or revert, so messages removed while a
@@ -390,8 +390,8 @@ and attention badges until the reminder is due. **Return now** cancels the snooz
 choosing another time reschedules it. Snoozing preserves any running agent work.
 Sending a new message also returns the thread to the list.
 
-When due, the thread returns to recent activity and Fhra shows a reminder using
-your notification settings. If Fhra and its server are closed, the overdue
+When due, the thread returns to recent activity and FhraQA shows a reminder using
+your notification settings. If FhraQA and its server are closed, the overdue
 reminder is recovered when they start again.
 
 In Stable and Beta, **Auto-fix CI** in the Environment panel's pull request menu watches open PRs
@@ -426,7 +426,7 @@ Every item offers three actions:
 
 - **Send to agent** opens a new draft thread in the item's project with the item attached as a
   card. A pull request card passes its URL to the agent, without copying its description or
-  discussion into the prompt. Fhra reuses an existing worktree for its branch. Otherwise it
+  discussion into the prompt. FhraQA reuses an existing worktree for its branch. Otherwise it
   checks out the branch using the project's Local/Worktree preference, falling back to
   **Settings → General → New threads**. If that branch name belongs to a known different
   fork's worktree, Local reports the conflict; choose Worktree to keep the two separate.
@@ -481,7 +481,7 @@ and snapshots older ones before removing them; those snapshots expire after 30 d
 
 ## Providers, models, and sessions
 
-A provider is the coding-agent runtime Fhra operates, such as Claude Code, Codex, OpenCode, Cursor,
+A provider is the coding-agent runtime FhraQA operates, such as Claude Code, Codex, OpenCode, Cursor,
 or another supported integration.
 
 The provider supplies:
@@ -491,7 +491,7 @@ The provider supplies:
 - Its own tools and permissions
 - Its provider-specific session behavior
 
-Fhra supplies the shared workspace around it:
+FhraQA supplies the shared workspace around it:
 
 - Durable tasks
 - Conversation and activity presentation
@@ -500,7 +500,7 @@ Fhra supplies the shared workspace around it:
 - Approvals and user input
 - Handoffs and orchestration
 
-Each task owns a provider session. Available models and controls can differ because Fhra discovers
+Each task owns a provider session. Available models and controls can differ because FhraQA discovers
 capabilities from the installed runtime and account.
 
 Provider quota warnings live under **Environment → Usage**, on the active account's row. Approaching
@@ -515,7 +515,7 @@ configuration errors remain visible.
 ## Handoffs
 
 A [provider handoff](https://www.fhra.com/docs/workflows/handoffs) lets another supported
-provider continue the same task and working environment using the context Fhra passes to it.
+provider continue the same task and working environment using the context FhraQA passes to it.
 
 Use a handoff when:
 
@@ -528,7 +528,7 @@ A handoff does not remove the need to inspect the diff or verify the new provide
 
 ## Git, checkpoints, and review
 
-Fhra treats Git as the durable review and recovery layer.
+FhraQA treats Git as the durable review and recovery layer.
 
 The intended loop is:
 
@@ -540,11 +540,11 @@ The intended loop is:
 6. Push and open a pull request when appropriate.
 
 Create PR can include uncommitted changes and create a feature branch from the default branch.
-When you supply a PR title, Fhra also uses it as the commit message unless a separate commit
+When you supply a PR title, FhraQA also uses it as the commit message unless a separate commit
 message was supplied. Providing both the title and description skips text generation for this flow.
 
-By default, the description of a pull request Fhra creates ends with a "Created with Fhra"
-link. Turn this off with **Add Fhra attribution** in Settings. Fhra never adds it twice and
+By default, the description of a pull request FhraQA creates ends with a "Created with FhraQA"
+link. Turn this off with **Add FhraQA attribution** in Settings. FhraQA never adds it twice and
 never edits an existing pull request; commits and branch names are not changed.
 
 Failed commit, push, and PR actions show the failed step and a copyable error until dismissed.
@@ -555,29 +555,29 @@ when its grace period extends past the request deadline, and reports termination
 the selected account or provider credentials in Settings before retrying. A failed PR step can
 follow a successful commit or push, so inspect the current branch before retrying.
 
-Fhra's checkpoint and revert controls can help recover task work, but committed Git history remains
+FhraQA's checkpoint and revert controls can help recover task work, but committed Git history remains
 the strongest boundary for important changes.
 
-For providers whose live changes Fhra captures from Git, an individual **Turn** diff can show
+For providers whose live changes FhraQA captures from Git, an individual **Turn** diff can show
 its latest completed file-tool snapshot before the turn finishes. It updates when the next snapshot
 is published, survives reconnects, preserves Ignore whitespace, and switches to the final checkpoint
 after capture succeeds, including interrupted turns with a captured exact baseline. A failed terminal
 capture retains the last preview; later events cannot recapture work for the settled turn.
 It does not read uncaptured worktree edits on demand. Codex cumulative turn patches can also appear
-before completion: Fhra applies the exact journal revision to its captured turn-start baseline in
+before completion: FhraQA applies the exact journal revision to its captured turn-start baseline in
 a private Git index, preserving Ignore whitespace without reading later checkout edits. A missing
 baseline, mismatched patch, compacted payload or older event without integrity metadata remains
 unavailable until a fresh complete update or final checkpoint. **All turns** still uses completed
 checkpoints; a live preview is not proof that a turn finished.
 
 Turn and thread diffs, their changed-file lists and file Undo leave out history the task only moved
-onto: a merged, pulled, rebased or checked-out branch, or a reset to an existing commit. Fhra
+onto: a merged, pulled, rebased or checked-out branch, or a reset to an existing commit. FhraQA
 records `HEAD` and a worktree reflog anchor on each checkpoint. It omits a path only when it was
 clean at both ends and its final content matches a change brought in by existing history. When a
 merge or rebase produces new commits, its incoming branch must have changed that path since the
 common ancestor. Local edits, conflict resolutions, commits made during the turn and uncommitted
 work a reset discarded stay visible. If Git history between the anchors is unavailable or
-ambiguous, Fhra keeps the full diff and refuses file Undo when the patch overlaps changes
+ambiguous, FhraQA keeps the full diff and refuses file Undo when the patch overlaps changes
 between the recorded HEADs. Older checkpoints without a recorded HEAD keep the full diff.
 
 File Undo and thread revert refuse to change a workspace while another thread has an active or
@@ -587,7 +587,7 @@ separate Git worktrees remain independent. Stop the active turn before retrying 
 Pre-turn checkpoint and Hub output baselines share a five-second preparation budget, including
 queued work. Operators can set `FHRA_PRE_TURN_BASELINE_TIMEOUT_MS` from 1,000 to 30,000 milliseconds;
 invalid values use the default and positive values are clamped to that range. When preparation fails
-or the combined budget expires, Fhra reports unavailable baselines and preserves independently
+or the combined budget expires, FhraQA reports unavailable baselines and preserves independently
 completed results. The Hub output worker reports completed, not-applicable and failed preparation separately;
 failed or inapplicable preparation is never presented as a preserved baseline. The provider starts
 after cancellation cleanup finishes, which can extend beyond the preparation budget; an absolute process-cleanup bound has not been verified. A bounded exact-ref
@@ -599,9 +599,9 @@ Environment's Changes row for the latest turn instead of repeating among tool ca
 and revert failures remain in the transcript. The stored diagnostic and missing-checkpoint state
 are preserved.
 
-Fhra never reconstructs the initial state from files the provider may already have changed.
-Native provider turns, including native child turns, may begin without Fhra's pre-send preparation;
-Fhra never takes a replacement capture. Expected missing-baseline notices for native children are
+FhraQA never reconstructs the initial state from files the provider may already have changed.
+Native provider turns, including native child turns, may begin without FhraQA's pre-send preparation;
+FhraQA never takes a replacement capture. Expected missing-baseline notices for native children are
 suppressed when they have no independent send, while failures of their own sends and actual capture
 errors remain visible. Diff and file undo that require an exact initial checkpoint remain unavailable,
 and Hub output discovery is unavailable for turns without a prepared Hub baseline. File Undo
@@ -614,13 +614,13 @@ activity keys remain unchanged for client and persisted-history compatibility.
 A chat keeps a list of the pull requests linked to it, each with where the link came from:
 
 - **Created**: the Create PR action (linked by the server, so a closed window cannot drop it), or
-  an agent's `gh pr create` that Fhra recognized in the command output.
+  an agent's `gh pr create` that FhraQA recognized in the command output.
 - **Agent**: the agent called `fhra_set_thread_pull_request` for a PR it created, took over, or
   pushed to. Agents link every PR of a stack and do not link PRs they only read or review.
 - **User**: you linked it from the Environment panel, or pushed to its branch with a git action.
 - **Checkout**: the chat was started from a checked-out PR, or from another chat's workspace
   together with that chat's current PR.
-- **Branch**: Fhra found a PR on the chat's branch at the end of a turn.
+- **Branch**: FhraQA found a PR on the chat's branch at the end of a turn.
 
 Linking adds to the list; it never replaces another PR. Branch discovery only manages its own
 links, so a PR linked any other way stays with the chat after the branch changes, and the
@@ -648,7 +648,7 @@ one up.
 ## Project memory
 
 Regular projects (not hubs) keep a small automatic memory. When a turn in a project chat
-finishes successfully, Fhra summarizes the request and the outcome with the configured
+finishes successfully, FhraQA summarizes the request and the outcome with the configured
 text-generation model and stores the note under the server state directory. Later turns in any
 chat of the same project receive a short, clearly marked block with the newest note from each
 recent chat as context.
@@ -714,17 +714,17 @@ exist independently of chats and can optionally reference a project. Each work h
 ordered pages, its own saved camera and a native chat panel. Continue an associated
 chat or start another; the normal composer, approvals and provider lifecycle apply.
 
-Ask an agent to **use Fhra Design** to find or create a work. Agents publish HTML/CSS
+Ask an agent to **use FhraQA Design** to find or create a work. Agents publish HTML/CSS
 views and update individual child layers by persistent ID. Users edit them with a
 design editor (layers, inspector, comments, export) beside the chat. Changing a
 heading does not replace its siblings or reset frame placement. Designs are static and
 isolated from the host.
 
-Fhra Design ships in Stable and Beta with no plan gate, so every saved work stays available.
+FhraQA Design ships in Stable and Beta with no plan gate, so every saved work stays available.
 
 The work stays on its execution computer and uses that app's separate Stable or Beta
 state home. Documents from the earlier canvas format are not migrated. See
-[Fhra Design](design-canvas.md) for ownership, tools, persistence and verification.
+[FhraQA Design](design-canvas.md) for ownership, tools, persistence and verification.
 
 ## File previews
 

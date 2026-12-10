@@ -47,7 +47,7 @@ account first, then request a fresh code if it has expired. Switching accounts
 disconnects the previous account's runtimes without deleting saved pairings.
 
 Connections are directional: pairing a MacBook to a Mini does not automatically authorize the
-Mini to control the MacBook. Each execution host needs its own eligible Fhra runtime, account
+Mini to control the MacBook. Each execution host needs its own eligible FhraQA runtime, account
 registration, reachable endpoint and explicit device approval. The tested setup uses managed
 Cloudflare tunnels. `--ssh-forward-port` exposes a loopback entry point for manually arranged
 SSH forwarding.
@@ -60,16 +60,16 @@ publish no SSH runtime to copy.
 In **Settings → Connections → SSH**, the **SSH hosts** card lists the SSH hosts this
 installation has paired. **Add host** opens a picker of the concrete aliases in `~/.ssh/config`
 and the files it `Include`s, each with the destination `ssh -G` resolves for it, or accepts an
-alias typed in. Set up the host key and your SSH key or agent in OpenSSH first: Fhra runs
+alias typed in. Set up the host key and your SSH key or agent in OpenSSH first: FhraQA runs
 OpenSSH in batch mode, so `ssh <alias>` must work without a password or passphrase prompt.
-Fhra uses OpenSSH's configured identity and jump hosts, requires a known host key and
+FhraQA uses OpenSSH's configured identity and jump hosts, requires a known host key and
 disables agent forwarding.
 
 Setup runs in four visible steps. **Connect over SSH** and **Check the host** run a read-only
 probe that changes nothing on the host and names one fix per problem: an unknown or changed
 host key, failed authentication, an unreachable host, or an unsupported operating system or CPU.
 The runtime supports macOS and Linux on x64 and arm64. Linux needs glibc 2.31 or newer and
-`flock`. macOS uses the system `lockf`. Both require `tar`, `gzip` and `mktemp`. **Copy Fhra runtime**
+`flock`. macOS uses the system `lockf`. Both require `tar`, `gzip` and `mktemp`. **Copy FhraQA runtime**
 copies the runtime with download and upload progress, and **Connect this Mac** records the host on this desktop and opens it in the window. If only
 connecting fails, **Try again** reconnects without repeating setup.
 
@@ -86,7 +86,7 @@ archives built with `scripts/build-ssh-runtime.ts`. Provider CLIs and credential
 configured on the host as needed.
 
 SSH hosts trust SSH instead of linking to the account (ADR 0017). The host never contacts
-Fhra's servers and holds no host link, grant or TLS anchor. The desktop reaches the host's
+FhraQA's servers and holds no host link, grant or TLS anchor. The desktop reaches the host's
 loopback ingress through `ssh -W` and presents the host's SSH capability, a 0600 file it reads
 over the same verified SSH connection for every session and keeps only in memory. The host
 bridges that session exactly like a Remote v2 client (client role, remote origin, native-only
@@ -103,7 +103,7 @@ does not compete with the session that just opened; the host row shows **Copying
 A copy that fails (for example, a version with no published runtime) is not retried until the
 app restarts. Once the new version is on the host while an older server still runs, the row
 shows **Update ready** with **Restart to update**. After the user confirms that running agents
-will stop, Fhra stops the server it started, checking the recorded pid against that
+will stop, FhraQA stops the server it started, checking the recorded pid against that
 process's command line so a reused pid is never signalled, and starts the new version.
 
 Every start marks its version as used. Installing a version removes other versions only after
@@ -113,7 +113,7 @@ the running version is not recorded.
 Cancelling during the probe or the runtime copy stops setup with nothing recorded. Because
 nothing is linked to the account, a cancelled or failed setup leaves no account state behind.
 
-Fhra keeps the SSH alias on the controlling installation. The runtime binds its server and
+FhraQA keeps the SSH alias on the controlling installation. The runtime binds its server and
 SSH ingress to loopback, accepts only capability-authenticated sessions on the ingress, and
 starts no Remote v2 ingress or Cloudflare connector. Disconnecting leaves the host runtime and
 its work running so reconnecting can recover the same workspace. Use **Add host** again from
@@ -261,7 +261,7 @@ frame reach the outer sidebar while terminal and model-picker shortcut ownership
 
 ## Agent tools across computers
 
-The internal Fhra MCP gateway follows the executing chat's computer. The sidebar's
+The internal FhraQA MCP gateway follows the executing chat's computer. The sidebar's
 combined navigation does not implicitly broaden a tool's target. An agent first calls
 `fhra_list_connections`, then passes the returned `environmentId` to the existing
 project/thread tools. Omitting it retains local behavior. List projects and threads once

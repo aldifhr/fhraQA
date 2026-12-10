@@ -1,7 +1,7 @@
 # Comparing Claude cache behavior offline
 
 Use existing Claude Code session JSONL files to compare terminal CLI, direct Agent SDK,
-and Fhra runs. This command reads a file and prints metadata; it does not start a
+and FhraQA runs. This command reads a file and prints metadata; it does not start a
 provider, make API calls, or modify the transcript:
 
 ```sh
@@ -12,8 +12,8 @@ bun run --cwd scripts test claude-cache-report.test.ts
 ```
 
 Inputs are Claude's native session JSONL records, including sessions launched by
-Fhra. SDK assistant records with the same `message.id` and usage shape also work;
-SDK records without timestamps cannot provide timing evidence. Fhra database
+FhraQA. SDK assistant records with the same `message.id` and usage shape also work;
+SDK records without timestamps cannot provide timing evidence. FhraQA database
 activity exports and raw `stream_event` deltas are not equivalent input formats.
 Compaction boundaries accept native `compactMetadata` and SDK `compact_metadata`
 records. Token counts absent from either format remain `null`.

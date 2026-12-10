@@ -85,7 +85,7 @@ Backup validation and interrupted-migration recovery apply to both paths.
 - Repository slug source:
   - `FHRA_DESKTOP_UPDATE_REPOSITORY` (format `owner/repo`), if set.
   - otherwise `GITHUB_REPOSITORY` from GitHub Actions.
-- Required Fhra release assets for updater:
+- Required FhraQA release assets for updater:
   - platform installers (`.exe`, `.dmg`, `.AppImage`, plus macOS `.zip` for Squirrel.Mac update payloads)
   - `fhra-mac.yml`, `fhra.yml`, and `fhra-linux.yml` metadata, plus
     `fhra-linux-arm64.yml` on clean releases: electron-updater appends the
@@ -99,7 +99,7 @@ Backup validation and interrupted-migration recovery apply to both paths.
     fallback is kept beside the channel copy.
   - `*.blockmap` files, except the macOS update ZIP, which uses a full-archive payload
 - Enforced upgrade path:
-  - Stable clean Fhra releases are created with `make_latest=true` and carry the default `latest*` manifests and the dedicated `fhra*` aliases, including the architecture-suffixed arm64 Linux manifest, in the versioned release.
+  - Stable clean FhraQA releases are created with `make_latest=true` and carry the default `latest*` manifests and the dedicated `fhra*` aliases, including the architecture-suffixed arm64 Linux manifest, in the versioned release.
   - The historical 0.4.x compatibility release remains available for predecessor migration and is never overwritten by a clean-lane release.
   - Clean releases do not mirror payloads onto the historical compatibility release, so the 0.4.x line remains immutable.
   - Clean-release publication fails closed if either the default Latest manifests or the dedicated `fhra` aliases are missing.
@@ -143,7 +143,7 @@ Checklist:
    - build web + server
    - run `bun publish --access public`
 
-## Fhra notes
+## FhraQA notes
 
 - Every stable versioned release must include both the default `latest` updater metadata and the dedicated `fhra` aliases alongside its installers.
 - The published release title should read `Fhra vX.Y.Z`.
@@ -329,7 +329,7 @@ backoff follows [Apple's guidance for CloudKit network failures](https://develop
 
 Mac application bundles declare `LSMinimumSystemVersion` 13.0 through electron-builder's
 `mac.minimumSystemVersion`. The bundled Cua executable requires macOS 13 (desktop builds
-no longer ship the Claude SDK's native CLI; Fhra runs the user's installed `claude`);
+no longer ship the Claude SDK's native CLI; FhraQA runs the user's installed `claude`);
 the application manifest must not advertise Electron's lower deployment target as the
 requirement for the complete bundle. This applies to signed, unsigned and local ad-hoc
 packages, including DMG and update ZIP payloads.
@@ -509,7 +509,7 @@ Changes to the guard also run `Windows Defender Prerequisites` on a disposable
 Windows runner: the real guard scans a copied, Microsoft-signed system probe that
 is never executed, retaining its hash and live service/signature/MAPS evidence.
 The public system binary is not uploaded as evidence. That probe qualifies only
-the prerequisites and cannot qualify Fhra's installer or its browser reputation.
+the prerequisites and cannot qualify FhraQA's installer or its browser reputation.
 Each final release artifact still requires its own live scan. This server scan
 does not replace Windows 11 browser-download qualification, prove that the cloud
 classified a particular installer, or establish that an antivirus download block

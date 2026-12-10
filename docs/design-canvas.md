@@ -1,7 +1,7 @@
-# Fhra Design
+# FhraQA Design
 
 Canvas is a design surface where coding agents create and revise static HTML designs
-that the user edits beside the chat. It ships in Stable and Beta as Fhra Design, with no
+that the user edits beside the chat. It ships in Stable and Beta as FhraQA Design, with no
 plan gate. Canvas state is stored per app data home, so Beta data never reaches Stable.
 
 ## Access
@@ -11,7 +11,7 @@ Every host serves the canvas: the `canvas.*` RPCs and their event stream
 the per-turn canvas context have no subscription check. The web serves the canvas whenever
 the connected server advertises the `canvas.library` WebSocket capability
 (`packages/contracts/src/wsCompatibility.ts`); a server without it shows "Update this
-computer’s Fhra server to use Fhra Design." instead of the library or a work.
+computer’s FhraQA server to use FhraQA Design." instead of the library or a work.
 
 A server older than this release may still refuse the canvas with the `PRO_REQUIRED` error;
 updating that host removes the refusal.
@@ -22,7 +22,7 @@ updating that host removes the refusal.
 | ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Chat card     | One card per agent turn per work: thumbnail, frames created/updated, **Open** and **Restore previous version**. Built from a `canvas.turn` thread activity the gateway appends with a deterministic ID on the turn's first write. While that turn still runs (the chat's latest turn, live), the agent indicator follows the card's title; past four frames the strip shows three and a "+N" tile in the frames' outline (it opens the work too).                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | Side pane     | **Open** shows the work in the chat's right dock (`canvas` pane kind), under the dock family's 44 px pane header (title and page, zoom, inspector, **Open full size**, close). An agent's first write, edit or delete on a work in a turn opens it beside the chat that writes it, through the dock's routing rule for agent-opened panes (`dockPaneOpenRequest.ts`, as the browser and simulator panes): focus stays in the composer, a background chat's pane waits on that chat, and a pane closed during the turn stays closed until the next turn. Editable, with the floating toolbar; a pane at least 560 px wide can show a slim inspector, closed until the viewer opens it from the pane header (remembered per viewer), and opening or closing it keeps the middle of the canvas in place. **Open full size** and **Back to chat** keep the work and page. |
-| Full layout   | `/canvas/$workId?page&chat&projectId`: the editor inside Fhra's content card: the left panel (**Chat**, **Layers**, **Comments**), the canvas with its floating toolbar, and the inspector. The app's top bar holds the zoom menu, **Back to chat** (collapses to the side pane) and the work's menu on its right.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| Full layout   | `/canvas/$workId?page&chat&projectId`: the editor inside FhraQA's content card: the left panel (**Chat**, **Layers**, **Comments**), the canvas with its floating toolbar, and the inspector. The app's top bar holds the zoom menu, **Back to chat** (collapses to the side pane) and the work's menu on its right.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | Header button | Opens the chat's latest linked work in the side pane, or the library when it has none, scoped to the chat's project.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | Library       | `/canvas`: Recent, Files (folders) and Archive, grid or list, search, native previews of each work's cover frame, and a menu per work or folder. See "Library and pages" below.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | Composer chip | The selection on the canvas shown beside a chat appears as a removable chip; its IDs reach the agent in the turn context.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
@@ -247,7 +247,7 @@ host keeps the boundary:
 | Script                     | Only allowlisted tags/attributes are created; no `script`, `iframe`, event handlers or `href`. Controls are `disabled`.                                                                                                                                                                                                                             |
 | Network                    | Every `url()` except owned assets and inline images is dropped (server and renderer); `image-set()`, `attr()`, `element()` etc. are refused. Images use blob URLs of work assets.                                                                                                                                                                   |
 | Painting outside the frame | The host is `contain: strict` with `overflow: clip`; `position: fixed` resolves inside the frame.                                                                                                                                                                                                                                                   |
-| Host styles and variables  | `all: initial` on the host; design custom properties are renamed (`--x` → `--sc-x`), so `var(--background)` never reads Fhra's theme.                                                                                                                                                                                                               |
+| Host styles and variables  | `all: initial` on the host; design custom properties are renamed (`--x` → `--sc-x`), so `var(--background)` never reads FhraQA's theme.                                                                                                                                                                                                             |
 | Viewport units             | `vh`/`vw` become container units of the frame (`container-type: size`).                                                                                                                                                                                                                                                                             |
 | Input                      | `pointer-events`, `cursor`, `user-select`, `app-region` (an Electron window-drag handle) and similar are dropped; the editor owns every pointer event.                                                                                                                                                                                              |
 | Fonts                      | Work fonts register through `FontFace` under names specific to each family and its exact set of faces. The editor, inspector and exports use the same mapping.                                                                                                                                                                                      |
@@ -274,9 +274,9 @@ its shapes by layer ID.
 ## Layout and chrome
 
 The editor is built from the app's own components and tokens, at their densest sizes, so it
-reads as the rest of Fhra.
+reads as the rest of FhraQA.
 
-| Part          | Fhra                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| Part          | FhraQA                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Shell         | `CanvasWorkView.tsx`: one header, the app's top bar (`RouteSurfaceHeader`): back, title and page switcher on the left; the zoom menu, **Back to chat** and the work's menu on the right, on the chat header's own controls (`ChatHeaderButton`, `ChatHeaderIconButton`). Below it the editor, in the same rounded, inset content card as every route. The editor body takes the card's corners (`--app-rail-block-radii`); its columns meet at `border-border` lines.                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | Left panel    | `CanvasSidePanel.tsx`: the app's surface tab strip (`SurfaceTabStrip`, text-only `SurfaceTabChip`s as `role="tab"`) for Chat, Layers and Comments, 240 px for Layers and Comments and 360 px for the chat by default, each width resizable from the panel's edge (drag, arrow keys; double-click resets) and kept per tab. A width change moves the camera the other way, so the frames stay put. The Chat tab carries the chat's state with the sidebar's glyphs (`SidebarStatusTrailingGlyph`: working, waiting for an approval or input, in the background), and the unread dot for a reply that arrived while another tab was open; Comments counts the open threads of every page (what its list shows).                                                                                                                                                                          |
@@ -527,7 +527,7 @@ pre-wrap` when the layer would collapse them. An IME composing text keeps every 
   when the work is archived ("Archived", followed by a ghost `xs` **Restore** button that runs
   the work menu's restore, `useCanvasWorkArchiving`; not offered when only the work's folder is
   archived) and while canvas updates are unavailable because the
-  connection is down ("Fhra Design updates unavailable. Reconnecting…", as the library says), from one
+  connection is down ("FhraQA Design updates unavailable. Reconnecting…", as the library says), from one
   `CanvasHeaderStatus`. The work's title (`CanvasWorkTitle`) truncates as the chat header's
   does, shows the whole title in the app's tooltip only when it is cut off, and a double-click
   opens the shared rename dialog while the work is editable. The side pane keeps its header
@@ -551,7 +551,7 @@ pre-wrap` when the layer would collapse them. An IME composing text keeps every 
   (beside a selected text layer), with ⌘⇧V on top of the selection (and at its position when
   both are free) or with ⌘⇧R in its place; pasted frames land 40 px further each time, or on
   the selected frame with ⌘⇧V/⌘⇧R; with nothing selected a new frame holds the paste. Each
-  paste is one undo step. When two works use the same Fhra host, the clipboard identifies
+  paste is one undo step. When two works use the same FhraQA host, the clipboard identifies
   referenced images and installed fonts by their source work and content hashes. The host
   copies those assets before adding the design, remapping collisions in the destination.
   The clipboard carries references only, and an unavailable source asset stops the paste.
@@ -762,9 +762,9 @@ pre-wrap` when the layer would collapse them. An IME composing text keeps every 
   anchor corner is not held fixed; absolute layers move to another frame or the page from the
   layers panel, not by dragging on the canvas; ⌥-drag moves the original until release; a
   hidden layer is not shown before editing its text; there is no pen, shader, image
-  generation, design tokens, SVG internals editing or SVG export; reveals use Fhra's colours
+  generation, design tokens, SVG internals editing or SVG export; reveals use FhraQA's colours
   and clip to the frame; the reduced-motion preference is the system's; comment threads have
-  no mentions, reactions, attachments or author permissions (Fhra is single-user). Rich text:
+  no mentions, reactions, attachments or author permissions (FhraQA is single-user). Rich text:
   the other text keys (align, size, weight, line height, letter spacing) act on whole layers and
   not while typing; `<b>`, `<strong>`, `<em>`, `<i>` and line-break `br` layers are not styled
   ranges (their block is not edited in place); a caret alone does not set a style for the next
@@ -772,9 +772,9 @@ pre-wrap` when the layer would collapse them. An IME composing text keeps every 
 
 ## Agent tools
 
-Fhra Design's agent tools ship in Stable and Beta, like every canvas RPC
+FhraQA Design's agent tools ship in Stable and Beta, like every canvas RPC
 (`agentGateway/canvasLibraryTools.ts`; every tool advertises an object input schema). `CANVAS_GUIDE` (`fhra_canvas_guide`, just under the
-18,000-character cap a test holds) is Fhra's design method, in its own words, examples and
+18,000-character cap a test holds) is FhraQA's design method, in its own words, examples and
 structure. Method comes first:
 
 - **Brief before the first write**, posted in chat before any write tool: moods considered,
@@ -817,7 +817,7 @@ a sample row; px font sizes, em letter spacing, px line heights; inline SVG icon
 spans; the tags that become layers (other tags keep their content under `span`, `div`, `ul` or
 `pre`, tags that run, load or embed go with theirs, and `dropped` lists both); indentation
 between blocks is not stored; what is dropped and reported; canvas content as untrusted data. `topic: "mobile-status-bar"`
-returns Fhra's own status bar (54 px tall, time, signal, Wi-Fi and battery drawn in the SVG
+returns FhraQA's own status bar (54 px tall, time, signal, Wi-Fi and battery drawn in the SVG
 subset, recoloured by one `color`).
 
 The rules an agent needs at call time are also in the tool descriptions, where agents read
@@ -893,7 +893,7 @@ reads the same chip (`canvasChatSelection.ts`, set by the window through
 own chat, only when its canvas is linked to that chat, IDs and tags only.
 
 Screenshots and measurements: the server has no layout engine, so
-`canvasRenderRequests.ts` publishes a `render` event; every subscribed Fhra window
+`canvasRenderRequests.ts` publishes a `render` event; every subscribed FhraQA window
 renders it and the first answer through `canvas.submitRender` wins (20 s timeout for images, 5 s for measuring; an error
 when no window is open). The window lays the frame out off screen through the canvas
 renderer (`measureCanvasFrameLayers` in `lib/canvasExport.ts`) to measure boxes, then crops
