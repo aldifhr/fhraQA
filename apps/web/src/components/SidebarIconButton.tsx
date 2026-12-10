@@ -32,6 +32,8 @@ const SLOT_SIZE = {
   header: "size-6 rounded-md",
   /** Surface picker row. */
   lg: "size-7",
+  /** A compact section action with its label visible in the sidebar. */
+  section: "h-6 w-auto gap-1.5 rounded-md px-1.5 text-ui-xs",
 } as const;
 
 export type SidebarIconButtonSize = keyof typeof SLOT_SIZE;
@@ -50,6 +52,8 @@ export type SidebarIconButtonProps = Omit<ButtonHTMLAttributes<HTMLButtonElement
   icon: ComponentType<{ className?: string }>;
   // Always rendered as the accessible name (aria-label).
   label: string;
+  /** Visible text for compact section actions; the accessible name remains `label`. */
+  visibleLabel?: string;
   /** Tailwind glyph scale; ignored when `iconClassName` is set. */
   glyph?: SidebarGlyphVariant;
   iconClassName?: string;
@@ -67,6 +71,7 @@ export type SidebarIconButtonProps = Omit<ButtonHTMLAttributes<HTMLButtonElement
 export function SidebarIconButton({
   icon: Icon,
   label,
+  visibleLabel,
   glyph: glyphProp,
   iconClassName,
   size: sizeProp,
@@ -93,7 +98,12 @@ export function SidebarIconButton({
       className,
     ),
   };
-  const iconNode = children ?? <Icon className={iconClassName ?? sidebarGlyphClass(glyph)} />;
+  const iconNode = children ?? (
+    <>
+      <Icon className={iconClassName ?? sidebarGlyphClass(glyph)} />
+      {visibleLabel ? <span className="whitespace-nowrap">{visibleLabel}</span> : null}
+    </>
+  );
   const trigger = triggerElement as ReactElement<Record<string, unknown>>;
 
   if (!tooltip) {

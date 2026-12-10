@@ -91,7 +91,6 @@ import {
 import { recoverBeforeLocalEscape } from "../../lib/hosts/executionSwitch";
 import { reconnectWorkspaceComputer } from "../../lib/hosts/workspaceReconnect";
 import { isHomeChatContainerProject } from "../../lib/chatProjects";
-import { isGroupContainerProject } from "../../lib/groupProjects";
 import { useWorkspacePathsStore } from "../../workspacePathsStore";
 import { useTerminalStateStore } from "../../terminalStateStore";
 import { useSidebar } from "../ui/sidebar";
@@ -703,7 +702,6 @@ export function WorkspaceFrameNavigation() {
           const result = await createOrRecoverProjectFromPath({
             api,
             ...input,
-            spaceId: null,
             newChatDefault: resolveNewChatDefault(settingsRef.current),
             loadSnapshot: () => api.orchestration.getShellSnapshot(),
           });
@@ -814,11 +812,7 @@ export function WorkspaceFrameNavigation() {
         updatedAt: project.updatedAt,
         isPinned: pinnedProjectIdSet.has(project.id),
         hasThreads: projectsWithThreads.has(project.id),
-        section: isHomeChatContainerProject(project, paths)
-          ? "chats"
-          : isGroupContainerProject(project, paths)
-            ? "studio"
-            : "projects",
+        section: isHomeChatContainerProject(project, paths) ? "chats" : "projects",
       })),
       ...(activeProjectId ? { activeProjectId } : {}),
       threads,

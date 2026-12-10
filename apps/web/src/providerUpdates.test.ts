@@ -60,6 +60,7 @@ function serverSettings(overrides: Partial<ServerSettings["providers"]> = {}): S
     enableAssistantStreaming: false,
     enableProviderUpdateChecks: true,
     keepAwakeMode: "off",
+    operatingMode: "fhra",
     lowerProviderProcessPriority: true,
     defaultThreadEnvMode: "local",
     addProjectBaseDirectory: "",

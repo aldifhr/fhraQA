@@ -32,6 +32,7 @@ import {
   sanitizeCommitSubject,
   sanitizeComposerPrediction,
   sanitizeDiffSummary,
+  sanitizeGeneratedText,
   sanitizeThreadRecap,
   sanitizePrTitle,
   type RawTextFallback,
@@ -264,6 +265,20 @@ const makeDroidTextGeneration = Effect.gen(function* () {
         (generated, input) => ({
           recap: sanitizeThreadRecap(generated.recap, input.previousRecap),
         }),
+      );
+    }),
+    generateText: Effect.fn("DroidTextGeneration.generateText")(function* (
+      input: OperationInputOf<"generateText">,
+    ) {
+      return yield* runDroidAcpOperation(
+        "generateText",
+        input,
+        (input) => ({
+          prompt: input.prompt,
+          outputSchemaJson: Schema.Struct({ text: Schema.String }),
+          rawTextFallback: { key: "text" },
+        }),
+        (generated) => ({ text: sanitizeGeneratedText(generated.text) }),
       );
     }),
     generateComposerPrediction: Effect.fn("DroidTextGeneration.generateComposerPrediction")(

@@ -14,7 +14,6 @@ import { getDefaultModel } from "@fhra/shared/model";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { newChatDefaultForProvider } from "../appSettings";
-import { useSpacesUiStore } from "../spacesUiStore";
 import {
   createOrRecoverProjectFromPath,
   PROJECT_CREATE_MULTI_FOLDER_DUPLICATE_ERROR,
@@ -62,9 +61,7 @@ function makeApi(dispatchCommand: ReturnType<typeof vi.fn>): NativeApi {
 }
 
 describe("createOrRecoverProjectFromPath", () => {
-  afterEach(() => {
-    useSpacesUiStore.getState().setActiveSpaceId(null);
-  });
+  afterEach(() => {});
 
   it("uses the explicit project name without changing the selected folder", async () => {
     const dispatchCommand = vi.fn().mockResolvedValue({ sequence: 2 });
@@ -255,31 +252,6 @@ describe("createOrRecoverProjectFromPath", () => {
           provider: "codex",
           model: getDefaultModel("codex"),
         },
-      }),
-    );
-  });
-
-  it("preserves an optimistically selected space before the shell snapshot catches up", async () => {
-    const activeSpaceId = SpaceId.makeUnsafe("space-new");
-    useSpacesUiStore.getState().setActiveSpaceId(activeSpaceId);
-    let createdProjectId: ProjectId | null = null;
-    const dispatchCommand = vi.fn(async (command: { projectId?: ProjectId }) => {
-      createdProjectId = command.projectId ?? null;
-      return { sequence: 2 };
-    });
-
-    await createOrRecoverProjectFromPath({
-      api: makeApi(dispatchCommand),
-      newChatDefault: CODEX_NEW_CHAT_DEFAULT,
-      workspaceRoot: WORKSPACE_ROOT,
-      loadSnapshot: async () =>
-        makeSnapshot(createdProjectId ? [makeProject(createdProjectId)] : []),
-    });
-
-    expect(dispatchCommand).toHaveBeenCalledWith(
-      expect.objectContaining({
-        type: "project.create",
-        spaceId: activeSpaceId,
       }),
     );
   });

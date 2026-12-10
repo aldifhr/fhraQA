@@ -36,7 +36,6 @@ const transportInstances: Array<{
 let reportShellFailure: ((failure: { code: string | null; error: Error }) => void) | undefined;
 const requestMock = vi.fn<(...args: Array<unknown>) => Promise<unknown>>();
 const disposeMock = vi.fn();
-const unsubscribeProjectAgentEventsMock = vi.fn(async (_projectId: string) => undefined);
 const showContextMenuFallbackMock =
   vi.fn<
     <T extends string>(
@@ -85,7 +84,6 @@ vi.mock("./wsTransport", () => {
         this.calls.subscriptions.push(args[0]);
         return subscribeMock(...args);
       };
-      unsubscribeProjectAgentEvents = unsubscribeProjectAgentEventsMock;
       onStateChange() {
         return () => undefined;
       }
@@ -171,7 +169,6 @@ beforeEach(() => {
   requestMock.mockReset();
   transportInstances.length = 0;
   disposeMock.mockReset();
-  unsubscribeProjectAgentEventsMock.mockClear();
   showContextMenuFallbackMock.mockReset();
   withNativeMenuIconsMock.mockClear();
   subscribeMock.mockClear();
@@ -478,6 +475,7 @@ describe("wsNativeApi", () => {
         providerInstances: {},
         customProviders: [],
         skills: { disabled: [] },
+        operatingMode: "fhra",
         newThreadDefaults: {
           modelSelectionByProvider: {},
           activeProvider: null,
@@ -601,45 +599,6 @@ describe("wsNativeApi", () => {
       kind: "phase_started",
       phase: "worktree",
     });
-  });
-
-  it("ref-counts project-agent subscriptions so an earlier unmount keeps the stream", async () => {
-    const { createWsNativeApi } = await import("./wsNativeApi");
-    const api = createWsNativeApi();
-    requestMock.mockResolvedValue(undefined);
-    const projectId = ProjectId.makeUnsafe("project-1");
-
-    await api.projectAgent.subscribe({ projectId });
-    await api.projectAgent.subscribe({ projectId });
-    expect(requestMock).toHaveBeenCalledExactlyOnceWith(WS_METHODS.subscribeProjectAgentEvents, {
-      projectId,
-    });
-
-    // The dialog's cleanup fires while the panel still holds a subscription —
-    // the transport stream must stay up.
-    await api.projectAgent.unsubscribe({ projectId });
-    expect(unsubscribeProjectAgentEventsMock).not.toHaveBeenCalled();
-
-    await api.projectAgent.unsubscribe({ projectId });
-    expect(unsubscribeProjectAgentEventsMock).toHaveBeenCalledExactlyOnceWith(projectId);
-  });
-
-  it("re-subscribes the project-agent stream after the last unsubscribe", async () => {
-    const { createWsNativeApi } = await import("./wsNativeApi");
-    const api = createWsNativeApi();
-    requestMock.mockResolvedValue(undefined);
-    const projectId = ProjectId.makeUnsafe("project-1");
-
-    await api.projectAgent.subscribe({ projectId });
-    await api.projectAgent.unsubscribe({ projectId });
-    await api.projectAgent.subscribe({ projectId });
-
-    expect(
-      requestMock.mock.calls.filter(
-        ([method]) => method === WS_METHODS.subscribeProjectAgentEvents,
-      ),
-    ).toHaveLength(2);
-    expect(unsubscribeProjectAgentEventsMock).toHaveBeenCalledExactlyOnceWith(projectId);
   });
 
   it("wraps orchestration dispatch commands in the command envelope", async () => {

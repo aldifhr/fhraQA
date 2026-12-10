@@ -1,17 +1,10 @@
 // FILE: sidebarNavOrdering.test.ts
-// Purpose: Covers the panel's primary slot and the shared Kanban/Tasks slot resolution.
+// Purpose: Covers the shared Kanban/Tasks slot resolution.
 // Layer: Web settings tests
 
 import { describe, expect, it } from "vitest";
 
-import { panelPrimaryNavItems, resolveTasksSurfaceSlot } from "./sidebarNavOrdering";
-
-describe("panelPrimaryNavItems", () => {
-  it("offers New thread only inside a project", () => {
-    expect(panelPrimaryNavItems("project-1")).toEqual(["newThread"]);
-    expect(panelPrimaryNavItems(null)).toEqual([]);
-  });
-});
+import { resolveTasksSurfaceSlot } from "./sidebarNavOrdering";
 
 describe("resolveTasksSurfaceSlot", () => {
   it("shows Tasks where the server offers it and Kanban elsewhere, in the first of their slots", () => {

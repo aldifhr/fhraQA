@@ -68,10 +68,6 @@ import {
   ServerSettingsService,
   withoutNewThreadDefaultsOnlyChanges,
 } from "../../serverSettings.ts";
-import {
-  GROUPS_BETA_ONLY_MESSAGE,
-  isServerGroupsEnabled,
-} from "../../projectAgent/groupsBetaGate.ts";
 import { AutomationServiceError } from "../Errors.ts";
 import { AutomationService, type AutomationServiceShape } from "../Services/AutomationService.ts";
 import { buildAutomationProposalActivity } from "../proposalActivity.ts";
@@ -221,16 +217,15 @@ export function resolveAutomationCompletionTextGenerationInputForSettings(
 }
 
 function isAutomationAvailable(definition: AutomationDefinition): boolean {
-  return (
-    (!definition.managedByProject && definition.schedule.type !== "project-event") ||
-    isServerGroupsEnabled()
-  );
+  return !definition.managedByProject && definition.schedule.type !== "project-event";
 }
 
 function assertAutomationAvailable(definition: AutomationDefinition) {
   return isAutomationAvailable(definition)
     ? Effect.void
-    : Effect.fail(new AutomationServiceError({ message: GROUPS_BETA_ONLY_MESSAGE }));
+    : Effect.fail(
+        new AutomationServiceError({ message: "Project-managed automations are unavailable." }),
+      );
 }
 
 function isoNow(): string {
@@ -1234,7 +1229,9 @@ export const AutomationServiceLive = Layer.effect(
       now: string,
     ): Effect.Effect<AutomationRunNowResult, AutomationServiceError> => {
       if (!isAutomationAvailable(definition)) {
-        return Effect.fail(new AutomationServiceError({ message: GROUPS_BETA_ONLY_MESSAGE }));
+        return Effect.fail(
+          new AutomationServiceError({ message: "Project-managed automations are unavailable." }),
+        );
       }
       return Effect.gen(function* () {
         const plannedIds = deriveAutomationRunIds(run.id);
@@ -1626,7 +1623,7 @@ export const AutomationServiceLive = Layer.effect(
       // it plans a thread creation exactly like a standalone run.
       const continuationThreadId = automationContinuationThreadId(definition);
       return {
-        excludeProjectManaged: !isServerGroupsEnabled(),
+        excludeProjectManaged: true,
         id: runId,
         automationId: definition.id,
         projectId: definition.projectId,
@@ -2146,7 +2143,7 @@ export const AutomationServiceLive = Layer.effect(
       automationRepository
         .listRunsNeedingCompletionEvaluation({
           limit: 100,
-          excludeProjectManaged: !isServerGroupsEnabled(),
+          excludeProjectManaged: true,
         })
         .pipe(
           Effect.mapError(toServiceError("Failed to list pending stop evaluations.")),
@@ -2422,7 +2419,7 @@ export const AutomationServiceLive = Layer.effect(
     const reconcileThread: AutomationServiceShape["reconcileThread"] = ({ threadId }) =>
       Effect.gen(function* () {
         const runOption = yield* automationRepository
-          .getRunByThreadId({ threadId, excludeProjectManaged: !isServerGroupsEnabled() })
+          .getRunByThreadId({ threadId, excludeProjectManaged: true })
           .pipe(Effect.mapError(toServiceError("Failed to load automation run for thread.")));
         if (Option.isNone(runOption)) {
           return;
@@ -2614,29 +2611,27 @@ export const AutomationServiceLive = Layer.effect(
       );
 
     const reconcileActiveRuns: AutomationServiceShape["reconcileActiveRuns"] = () =>
-      automationRepository
-        .listRecoverableRuns({ limit: 100, excludeProjectManaged: !isServerGroupsEnabled() })
-        .pipe(
-          Effect.mapError(toServiceError("Failed to list active automation runs.")),
-          Effect.flatMap((runs) =>
-            Effect.forEach(
-              runs,
-              (run) =>
-                reconcileActiveRun(run, isoNow()).pipe(
-                  Effect.catch((error) =>
-                    Effect.logWarning("automation active-run reconcile failed", {
-                      automationId: run.automationId,
-                      runId: run.id,
-                      error: recoveryErrorMessage(error),
-                    }),
-                  ),
+      automationRepository.listRecoverableRuns({ limit: 100, excludeProjectManaged: true }).pipe(
+        Effect.mapError(toServiceError("Failed to list active automation runs.")),
+        Effect.flatMap((runs) =>
+          Effect.forEach(
+            runs,
+            (run) =>
+              reconcileActiveRun(run, isoNow()).pipe(
+                Effect.catch((error) =>
+                  Effect.logWarning("automation active-run reconcile failed", {
+                    automationId: run.automationId,
+                    runId: run.id,
+                    error: recoveryErrorMessage(error),
+                  }),
                 ),
-              { concurrency: 1 },
-            ),
+              ),
+            { concurrency: 1 },
           ),
-          Effect.flatMap(() => enqueuePendingCompletionEvaluations()),
-          Effect.asVoid,
-        );
+        ),
+        Effect.flatMap(() => enqueuePendingCompletionEvaluations()),
+        Effect.asVoid,
+      );
 
     const recoverRun = (run: AutomationRun) => {
       const now = isoNow();
@@ -2688,7 +2683,7 @@ export const AutomationServiceLive = Layer.effect(
       const recoverPage = (after?: AutomationRun): Effect.Effect<void, AutomationServiceError> =>
         automationRepository
           .listRecoverableRuns({
-            excludeProjectManaged: !isServerGroupsEnabled(),
+            excludeProjectManaged: true,
             limit: 200,
             ...(after ? { afterCreatedAt: after.createdAt, afterRunId: after.id } : {}),
           })
@@ -2733,7 +2728,7 @@ export const AutomationServiceLive = Layer.effect(
         const runOption = yield* automationRepository
           .getRunByThreadId({
             threadId: input.callerThreadId,
-            excludeProjectManaged: !isServerGroupsEnabled(),
+            excludeProjectManaged: true,
           })
           .pipe(Effect.mapError(toServiceError("Failed to resolve the automation run.")));
         if (Option.isNone(runOption)) {
@@ -2939,41 +2934,6 @@ export const AutomationServiceLive = Layer.effect(
         );
         yield* publish({ type: "definition-upserted", definition: normalized });
         return normalized;
-      });
-
-    const createProjectManaged: AutomationServiceShape["createProjectManaged"] = (input) =>
-      Effect.gen(function* () {
-        if (!isServerGroupsEnabled()) {
-          return yield* Effect.fail(
-            new AutomationServiceError({ message: GROUPS_BETA_ONLY_MESSAGE }),
-          );
-        }
-        const now = isoNow();
-        if (input.schedule.type !== "project-event" || input.mode !== "heartbeat") {
-          return yield* Effect.fail(
-            new AutomationServiceError({
-              message:
-                "Project-managed automations must use heartbeat mode and a project-event schedule.",
-            }),
-          );
-        }
-        yield* requireProject(input.projectId);
-        yield* validateHeartbeatTarget({
-          mode: "heartbeat",
-          projectId: input.projectId,
-          targetThreadId: input.targetThreadId ?? null,
-        });
-        const definition = yield* automationRepository
-          .createDefinition({
-            id: makeAutomationId(),
-            input,
-            now,
-            nextRunAt: null,
-            managedByProject: true,
-          })
-          .pipe(Effect.mapError(toServiceError("Failed to create project-managed automation.")));
-        yield* publish({ type: "definition-upserted", definition });
-        return definition;
       });
 
     const validateDefinitionUpdate = (definition: AutomationDefinition, now: string) =>
@@ -3217,12 +3177,12 @@ export const AutomationServiceLive = Layer.effect(
     const heartbeatThreadRunState = (threadId: ThreadId) =>
       Effect.gen(function* () {
         const activeRuns = yield* automationRepository
-          .countActiveRunsForThread({ threadId, excludeProjectManaged: !isServerGroupsEnabled() })
+          .countActiveRunsForThread({ threadId, excludeProjectManaged: true })
           .pipe(Effect.mapError(toServiceError("Failed to count active automation runs.")));
         const pendingCompletionEvaluations = yield* automationRepository
           .countPendingCompletionEvaluationsForThread({
             threadId,
-            excludeProjectManaged: !isServerGroupsEnabled(),
+            excludeProjectManaged: true,
           })
           .pipe(
             Effect.mapError(toServiceError("Failed to count pending automation stop evaluations.")),
@@ -3771,7 +3731,7 @@ export const AutomationServiceLive = Layer.effect(
           const plannedThreadId = run.threadId ?? deriveAutomationRunIds(run.id).threadId;
           const reserved = yield* automationRepository
             .reserveDeferredRun({
-              excludeProjectManaged: !isServerGroupsEnabled(),
+              excludeProjectManaged: true,
               id: run.id,
               threadId: plannedThreadId,
               reservedAt: now,
@@ -3836,7 +3796,7 @@ export const AutomationServiceLive = Layer.effect(
         }
         const reserved = yield* automationRepository
           .reserveDeferredRun({
-            excludeProjectManaged: !isServerGroupsEnabled(),
+            excludeProjectManaged: true,
             id: run.id,
             threadId: continuationThreadId,
             reservedAt: now,
@@ -3898,7 +3858,7 @@ export const AutomationServiceLive = Layer.effect(
           .listDueDeferredRuns({
             now,
             limit: passLimit,
-            excludeProjectManaged: !isServerGroupsEnabled(),
+            excludeProjectManaged: true,
           })
           .pipe(Effect.mapError(toServiceError("Failed to list deferred automation runs.")));
         const deferredResults = yield* Effect.forEach(
@@ -3920,7 +3880,7 @@ export const AutomationServiceLive = Layer.effect(
         const remaining = Math.max(0, passLimit - dispatchedDeferredCount);
         const definitions = yield* automationRepository
           .listDueDefinitions({
-            excludeProjectManaged: !isServerGroupsEnabled(),
+            excludeProjectManaged: true,
             now,
             limit: remaining,
           })
@@ -3946,7 +3906,6 @@ export const AutomationServiceLive = Layer.effect(
     return {
       list,
       create,
-      createProjectManaged,
       update,
       delete: deleteAutomation,
       resolveProposal,

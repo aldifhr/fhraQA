@@ -97,6 +97,14 @@ interface FakeGitTextGeneration {
   generateThreadRecap: (
     input: ThreadRecapGenerationInput,
   ) => Effect.Effect<{ recap: string }, TextGenerationError>;
+  generateText: (input: {
+    cwd: string;
+    prompt: string;
+    codexHomePath?: string;
+    model?: string;
+    modelSelection?: ModelSelection;
+    providerOptions?: ProviderStartOptions;
+  }) => Effect.Effect<{ text: string }, TextGenerationError>;
   generateProjectDigest: (
     input: ProjectDigestGenerationInput,
   ) => Effect.Effect<ProjectDigestGenerationResult, TextGenerationError>;
@@ -245,6 +253,10 @@ function createTextGeneration(overrides: Partial<FakeGitTextGeneration> = {}): T
     generateThreadRecap: () =>
       Effect.succeed({
         recap: "Update workflow recap",
+      }),
+    generateText: () =>
+      Effect.succeed({
+        text: "",
       }),
     generateProjectDigest: () =>
       Effect.succeed({

@@ -6,12 +6,10 @@ import {
   type ProviderRequestKind,
   type ProviderUserInputAnswers,
 } from "@fhra/contracts";
-import { describeErrorMessage } from "@fhra/shared/errorMessages";
 import { respondingInteractionReclaimAt } from "@fhra/shared/pendingInteractions";
 import { pendingRequestInstanceKey } from "@fhra/shared/threadSummary";
 import type { Dispatch, RefObject, SetStateAction } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { newCommandId } from "~/lib/utils";
 import { readNativeApi } from "~/nativeApi";
 import {
   collapseExpandedComposerCursor,
@@ -38,13 +36,9 @@ import {
   type PendingApproval,
   type PendingUserInput,
 } from "../../session-logic";
-import { useStore } from "../../store";
-import {
-  buildThreadSubscribeInput,
-  clearThreadDetailResumeCursor,
-} from "../../threadDetailResumeCursors";
 import { type Thread } from "../../types";
 import { respondToThreadApproval } from "./respondToThreadApproval";
+import { respondToThreadUserInput } from "./respondToThreadUserInput";
 import { usePendingUserInputDrafts } from "./usePendingUserInputDrafts";
 const EMPTY_ACTIVITIES: Thread["activities"] = [];
 const EMPTY_PENDING_APPROVALS: PendingApproval[] = [];
@@ -73,7 +67,6 @@ export function useChatPendingInteractions({
 }: ChatPendingInteractionsInput) {
   const activeThreadId = activeThread?.id ?? null;
   const threadActivities = activeThread?.activities ?? EMPTY_ACTIVITIES;
-  const setStoreThreadError = useStore((store) => store.setError);
   const [respondingRequestKeys, setRespondingRequestKeys] = useState<string[]>([]);
   const [respondingUserInputRequestKeys, setRespondingUserInputRequestKeys] = useState<string[]>(
     [],
@@ -306,28 +299,15 @@ export function useChatPendingInteractions({
       );
       await Promise.resolve()
         .then(async () => {
-          await api.orchestration.dispatchCommand({
-            type: "thread.user-input.respond",
-            commandId: newCommandId(),
+          await respondToThreadUserInput({
             threadId: activeThreadId,
             requestId,
             answers: dispatchAnswers,
-            ...(lifecycleGeneration !== undefined ? { lifecycleGeneration } : {}),
-            createdAt: new Date().toISOString(),
+            lifecycleGeneration,
           });
-          // Refresh identities and settlement after command acceptance; acceptance
-          // alone does not mean Claude received the answer.
-          clearThreadDetailResumeCursor(activeThreadId);
-          await api.orchestration.subscribeThread(buildThreadSubscribeInput(activeThreadId));
         })
-        .catch((err: unknown) => {
-          setStoreThreadError(
-            activeThreadId,
-            describeErrorMessage(
-              err,
-              "Could not submit or refresh the answer. Your answers are saved.",
-            ),
-          );
+        .catch(() => {
+          // The helper already surfaced the failure on the thread.
         })
         .finally(() => {
           userInputSubmissionsRef.current.delete(submissionKey);
@@ -336,7 +316,7 @@ export function useChatPendingInteractions({
           );
         });
     },
-    [activeThreadId, setStoreThreadError],
+    [activeThreadId],
   );
 
   const onCancelActivePendingUserInput = useCallback(() => {

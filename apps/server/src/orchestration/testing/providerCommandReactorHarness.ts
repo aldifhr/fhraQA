@@ -114,15 +114,12 @@ import { ProjectionSnapshotQuery } from "../Services/ProjectionSnapshotQuery.ts"
 import { ProviderRuntimeIngestionLive } from "../Layers/ProviderRuntimeIngestion.ts";
 import { ProviderRuntimeIngestionService } from "../Services/ProviderRuntimeIngestion.ts";
 import { makeProviderCommandReactorLive } from "../Layers/ProviderCommandReactor.ts";
-import { ProjectAgentService } from "../../projectAgent/Services/ProjectAgentService.ts";
-import { ProjectAgentRepository } from "../../persistence/Services/ProjectAgentRepository.ts";
 import {
   OrchestrationEngineService,
   type OrchestrationEngineShape,
 } from "../Services/OrchestrationEngine.ts";
 import { type OrchestrationDispatchError } from "../Errors.ts";
 import { ProviderCommandReactor } from "../Services/ProviderCommandReactor.ts";
-import { HubOutputReactor, type HubOutputReactorShape } from "../Services/HubOutputReactor.ts";
 import { attachmentRelativePath } from "../../attachmentStore.ts";
 import { ProviderAdapterRegistry } from "../../provider/Services/ProviderAdapterRegistry.ts";
 import { ServerSettingsService } from "../../serverSettings.ts";
@@ -403,7 +400,6 @@ export function useProviderCommandReactorHarness(options?: {
     readonly sessionModelSwitch?: "unsupported" | "in-session" | "restart-session";
     readonly conversationRollback?: "native" | "restart-session";
     readonly checkpointStore?: Partial<CheckpointStoreShape>;
-    readonly hubOutputReactor?: Partial<HubOutputReactorShape>;
     readonly forkThreadResult?: ProviderForkThreadResult | null;
     readonly startReactor?: boolean;
     readonly interruptTurn?: ProviderServiceShape["interruptTurn"];
@@ -426,15 +422,6 @@ export function useProviderCommandReactorHarness(options?: {
       ProviderServiceShape["getClaudeCacheObservation"]
     >;
     readonly startClaudeCompaction?: NonNullable<ProviderServiceShape["startClaudeCompaction"]>;
-    readonly coordinatorThreadIds?: readonly string[];
-    readonly coordinatorConfigState?:
-      | {
-          readonly enabled?: boolean;
-          readonly pausedAt?: string | null;
-          readonly archivedAt?: string | null;
-        }
-      | undefined;
-    readonly formatContextPacket?: string;
     readonly projectAdditionalFolders?: readonly string[];
     readonly getPersistedSessionProfile?: ProviderServiceShape["getPersistedSessionProfile"];
     readonly ingestRuntimeEvents?: boolean;
@@ -775,19 +762,6 @@ export function useProviderCommandReactorHarness(options?: {
             }),
           )),
     );
-    const captureStudioOutputBaseline = vi.fn<HubOutputReactorShape["captureBaselineBeforeTurn"]>(
-      input?.hubOutputReactor?.captureBaselineBeforeTurn ??
-        (() => Effect.succeed({ status: "completed" as const })),
-    );
-    const cancelPendingStudioOutputBaseline = vi.fn<
-      HubOutputReactorShape["cancelPendingTurnBaseline"]
-    >(input?.hubOutputReactor?.cancelPendingTurnBaseline ?? (() => Effect.void));
-    const hubOutputReactor: HubOutputReactorShape = {
-      captureBaselineBeforeTurn: captureStudioOutputBaseline,
-      cancelPendingTurnBaseline: cancelPendingStudioOutputBaseline,
-      start: input?.hubOutputReactor?.start ?? Effect.void,
-      drain: input?.hubOutputReactor?.drain ?? Effect.void,
-    };
 
     const unsupported = () => Effect.die(new Error("Unsupported provider call in test")) as never;
     const service: ProviderServiceShape = {
@@ -844,32 +818,12 @@ export function useProviderCommandReactorHarness(options?: {
       streamEvents: Stream.fromPubSub(runtimeEventPubSub),
     };
 
-    const projectAgentLayer = Layer.succeed(ProjectAgentService, {
-      formatContextPacketForTurn: () => Effect.succeed(input?.formatContextPacket ?? ""),
-    } as unknown as (typeof ProjectAgentService)["Service"]);
     const orchestrationLayer = OrchestrationEngineLive.pipe(
       Layer.provide(OrchestrationProjectionPipelineLive),
       Layer.provide(OrchestrationProjectionSnapshotQueryLive),
       Layer.provide(OrchestrationEventStoreLive),
       Layer.provide(OrchestrationCommandReceiptRepositoryLive),
-      // Turn dispatch runs on the engine's fibers: the packet lookup reads
-      // this environment, mirroring projectAgentServiceLayer provideMerge'd
-      // into the reactor in serverLayers.ts.
-      Layer.provideMerge(projectAgentLayer),
     );
-    const projectAgentRepositoryLayer = Layer.succeed(ProjectAgentRepository, {
-      getConfigByCoordinatorThread: (threadId: ThreadId) =>
-        Effect.succeed(
-          (input?.coordinatorThreadIds ?? []).includes(threadId)
-            ? Option.some({
-                projectId: asProjectId("project-1"),
-                enabled: input?.coordinatorConfigState?.enabled ?? true,
-                pausedAt: input?.coordinatorConfigState?.pausedAt ?? null,
-                archivedAt: input?.coordinatorConfigState?.archivedAt ?? null,
-              })
-            : Option.none(),
-        ),
-    } as unknown as (typeof ProjectAgentRepository)["Service"]);
     const providerDiscoveryLayer = ProviderDiscoveryServiceLive.pipe(
       Layer.provide(
         Layer.succeed(ProviderAdapterRegistry, {
@@ -885,8 +839,6 @@ export function useProviderCommandReactorHarness(options?: {
       Layer.provide(providerDiscoveryLayer),
     );
     const layer = Layer.mergeAll(reactorLayer, ProviderRuntimeIngestionLive).pipe(
-      Layer.provideMerge(projectAgentLayer),
-      Layer.provideMerge(projectAgentRepositoryLayer),
       Layer.provideMerge(orchestrationLayer),
       Layer.provideMerge(OrchestrationProjectionSnapshotQueryLive),
       Layer.provideMerge(TurnCheckpointCoordinatorLive),
@@ -909,7 +861,6 @@ export function useProviderCommandReactorHarness(options?: {
           streamChanges: Stream.empty,
         } as unknown as ProviderHealthShape),
       ),
-      Layer.provideMerge(Layer.succeed(HubOutputReactor, hubOutputReactor)),
       Layer.provideMerge(Layer.succeed(CheckpointStore, checkpointStore)),
       Layer.provideMerge(
         Layer.succeed(GitCore, {
@@ -1142,8 +1093,6 @@ export function useProviderCommandReactorHarness(options?: {
       withMutation,
       generateBranchName,
       generateThreadTitle,
-      captureStudioOutputBaseline,
-      cancelPendingStudioOutputBaseline,
       stateDir,
       stageAttachment: async (
         attachment: {

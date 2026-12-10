@@ -638,6 +638,13 @@ export function makeCanvasLibraryStore(stateDir: string) {
           (resource): resource is CanvasFolder => resource.kind === "folder",
         ),
         unavailableIds: index.unavailableIds,
+        chatThreadIds: [
+          ...new Set(
+            [...index.entries.values()].flatMap((entry) =>
+              entry.chats.map((chat) => chat.threadId),
+            ),
+          ),
+        ],
       };
     },
     create: (input: CanvasCreateInput, authorize?: () => Promise<void>, caller?: ThreadId) =>

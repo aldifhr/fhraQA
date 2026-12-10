@@ -30,6 +30,7 @@ import {
   sanitizeCommitSubject,
   sanitizeComposerPrediction,
   sanitizeDiffSummary,
+  sanitizeGeneratedText,
   sanitizePrTitle,
   sanitizeThreadRecap,
   toJsonSchemaObject,
@@ -469,6 +470,21 @@ const makeClaudeTextGeneration = Effect.gen(function* () {
     } satisfies ThreadRecapGenerationResult;
   });
 
+  const generateText: TextGenerationShape["generateText"] = Effect.fn(
+    "ClaudeTextGeneration.generateText",
+  )(function* (input) {
+    const modelSelection = yield* requireClaudeModelSelection("generateText", input.modelSelection);
+    const generated = yield* runClaudeJson({
+      operation: "generateText",
+      cwd: input.cwd,
+      prompt: input.prompt,
+      outputSchemaJson: Schema.Struct({ text: Schema.String }),
+      modelSelection,
+      ...(input.providerOptions ? { providerOptions: input.providerOptions } : {}),
+    });
+    return { text: sanitizeGeneratedText(generated.text) };
+  });
+
   const generateComposerPrediction: TextGenerationShape["generateComposerPrediction"] = Effect.fn(
     "ClaudeTextGeneration.generateComposerPrediction",
   )(function* (input) {
@@ -559,6 +575,7 @@ const makeClaudeTextGeneration = Effect.gen(function* () {
     generateBranchName,
     generateThreadTitle,
     generateThreadRecap,
+    generateText,
     generateComposerPrediction,
     generateProjectDigest,
     generateAutomationIntent,

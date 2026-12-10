@@ -1,31 +1,17 @@
 // FILE: ProjectMenuPicker.tsx
-// Purpose: Shared searchable project picker, grouped by the active and other Spaces.
+// Purpose: Shared searchable project picker.
 
-import type { ProjectId, SpaceId } from "@fhra/contracts";
-import { Fragment, type ReactElement, type ReactNode, useMemo, useState } from "react";
+import type { ProjectId } from "@fhra/contracts";
+import { type ReactElement, type ReactNode, useMemo, useState } from "react";
 
 import { ComposerPickerMenuPopup } from "~/components/chat/ComposerPickerMenuPopup";
 import { PickerPanelShell } from "~/components/chat/PickerPanelShell";
-import {
-  Menu,
-  MenuGroup,
-  MenuGroupLabel,
-  MenuRadioGroup,
-  MenuRadioItem,
-  MenuSeparator,
-  MenuTrigger,
-} from "~/components/ui/menu";
-import { groupItemsBySpace, resolveActiveSpaceId, spaceDisplayName } from "~/lib/spaceGrouping";
-import { useSpacesUiStore } from "~/spacesUiStore";
-import { useStore } from "~/store";
-import { SpaceIcon } from "./SpaceIcon";
+import { Menu, MenuGroup, MenuRadioGroup, MenuRadioItem, MenuTrigger } from "~/components/ui/menu";
 import { useTranslation } from "~/i18n";
 
 export interface ProjectMenuPickerOption {
   readonly id: ProjectId;
   readonly name: string;
-  readonly spaceId?: SpaceId | null;
-  readonly spaceName?: string;
 }
 
 /** A first row that clears the choice, e.g. "No project" on a to-do. */
@@ -34,18 +20,13 @@ export interface ProjectMenuPickerNoneOption {
   readonly onSelect: () => void;
 }
 
-interface ResolvedProjectOption extends ProjectMenuPickerOption {
-  readonly resolvedSpaceId: SpaceId | null;
-  readonly resolvedSpaceName: string;
-}
-
 export function ProjectMenuPicker(props: {
   projectOptions: ReadonlyArray<ProjectMenuPickerOption>;
   selectedProjectId: ProjectId | null;
   onProjectIdChange: (projectId: ProjectId) => void;
   /** Rendered through MenuTrigger's `render` slot so each surface owns its trigger chrome. */
   trigger: ReactElement;
-  /** Content merged into the trigger element (label, chevron, …). */
+  /** Content merged into the trigger element (label, chevron, â€¦). */
   children?: ReactNode;
   align?: "start" | "center" | "end";
   popupClassName?: string;
@@ -91,45 +72,23 @@ function ProjectMenuPickerList(props: {
   const { t } = useTranslation();
 
   const [query, setQuery] = useState("");
-  const projects = useStore((state) => state.projects);
-  const spaces = useStore((state) => state.spaces);
-  const storedActiveSpaceId = useSpacesUiStore((state) => state.activeSpaceId);
-  const activeSpaceId = resolveActiveSpaceId(storedActiveSpaceId, spaces);
 
   const groupedOptions = useMemo(() => {
     const normalizedQuery = query.trim().toLocaleLowerCase();
-    const projectById = new Map(projects.map((project) => [project.id, project] as const));
-    // A caller may pass its own space assignment (e.g. an optimistic move); otherwise the
-    // project snapshot is the source of truth.
-    const resolved: ResolvedProjectOption[] = props.projectOptions
-      .map((option) => {
-        const resolvedSpaceId =
-          option.spaceId !== undefined
-            ? option.spaceId
-            : (projectById.get(option.id)?.spaceId ?? null);
-        return {
-          ...option,
-          resolvedSpaceId,
-          resolvedSpaceName: option.spaceName ?? spaceDisplayName(resolvedSpaceId, spaces, t),
-        };
-      })
-      .filter(
-        (option) =>
-          normalizedQuery.length === 0 ||
-          option.name.toLocaleLowerCase().includes(normalizedQuery) ||
-          option.resolvedSpaceName.toLocaleLowerCase().includes(normalizedQuery),
-      );
-
-    return groupItemsBySpace(
-      {
-        items: resolved,
-        spaces,
-        activeSpaceId,
-        spaceIdOf: (option) => option.resolvedSpaceId,
-      },
-      t,
+    const resolved = props.projectOptions.filter(
+      (option) =>
+        normalizedQuery.length === 0 || option.name.toLocaleLowerCase().includes(normalizedQuery),
     );
-  }, [activeSpaceId, projects, props.projectOptions, query, spaces, t]);
+    return resolved.length > 0
+      ? [
+          {
+            key: "projects",
+            label: "",
+            items: resolved,
+          },
+        ]
+      : [];
+  }, [props.projectOptions, query]);
 
   return (
     <PickerPanelShell
@@ -162,25 +121,14 @@ function ProjectMenuPickerList(props: {
               <span className="min-w-0 truncate">{props.noneOption.label}</span>
             </MenuRadioItem>
           ) : null}
-          {groupedOptions.map((group, index) => (
-            <Fragment key={group.key}>
-              {index > 0 || props.noneOption ? <MenuSeparator /> : null}
-              <MenuGroup>
-                <MenuGroupLabel className="flex items-center gap-1.5">
-                  <SpaceIcon icon={group.icon} className="size-3 shrink-0" />
-                  <span className="min-w-0 truncate">{group.label}</span>
-                </MenuGroupLabel>
-                {group.items.map((option) => (
-                  <MenuRadioItem
-                    key={option.id}
-                    value={option.id}
-                    closeOnClick={props.closeOnSelect}
-                  >
-                    <span className="min-w-0 truncate">{option.name}</span>
-                  </MenuRadioItem>
-                ))}
-              </MenuGroup>
-            </Fragment>
+          {groupedOptions.map((group) => (
+            <MenuGroup key={group.key}>
+              {group.items.map((option) => (
+                <MenuRadioItem key={option.id} value={option.id} closeOnClick={props.closeOnSelect}>
+                  <span className="min-w-0 truncate">{option.name}</span>
+                </MenuRadioItem>
+              ))}
+            </MenuGroup>
           ))}
         </MenuRadioGroup>
       ) : null}

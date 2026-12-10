@@ -142,29 +142,25 @@ describe("Fhra harness policy", () => {
     assert.notInclude(policy, "com.apple.Preferences");
   });
 
-  it("keeps hub bots out of reach of a worker without loosening normal conversations", () => {
-    // Sessions with gateway control get the hub bot line; sessions without it
-    // are told nothing about hub routing they cannot perform anyway.
+  it("presents FhraQA as a permanent QA workspace, not a coding session", () => {
     const policy = renderFhraHarnessPolicy({ gatewayControlAvailable: true });
-    assert.include(policy, "Hub bots come from the server");
-    assert.include(policy, "the coordinator routes assigned hub work and owns hub automations");
-    assert.include(
-      policy,
-      "workers do their assigned work and cannot create threads or message other threads",
-    );
-    assert.include(policy, "Other conversations retain ordinary thread tools.");
-    assert.notInclude(
-      renderFhraHarnessPolicy({ gatewayControlAvailable: false }),
-      "Hub bots come from the server",
-    );
+    assert.include(policy, "FhraQA is a QA workspace");
+    assert.include(policy, "exploratory testing means driving the target");
+    assert.include(policy, "Never write or run Playwright/Puppeteer scripts or step*.js files");
+    assert.include(policy, "save a script only when the user asks to save a regression test");
+    assert.include(policy, "BUG-<area>-<n>");
+    assert.include(policy, "'No findings'");
+    assert.notInclude(policy, "Hub bots come from the server");
+    assert.notInclude(policy, "Hub retries are server-owned");
   });
 
   it("keeps the gateway policy below its prompt budget", () => {
-    // Role guidance adds one line; keep the optional visual guidance in its own budget.
-    assert.isAtMost(renderFhraHarnessPolicy({ gatewayControlAvailable: true }).length, 6_250);
+    // QA routing and finding-report guidance add two lines; keep the optional
+    // visual guidance in its own budget.
+    assert.isAtMost(renderFhraHarnessPolicy({ gatewayControlAvailable: true }).length, 6_500);
     assert.isAtMost(
       renderFhraHarnessPolicy({ gatewayControlAvailable: true, inlineVisuals: true }).length,
-      6_380,
+      6_650,
     );
   });
 

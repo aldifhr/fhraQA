@@ -1,6 +1,13 @@
-# Fhra / FhraQA operating mode
+# Superseded: FhraQA operating mode
 
-Status: **design spec, not implemented**.
+Status: **superseded 2026-12-10**. FhraQA is the product identity, not a selectable mode.
+The historical design below described an earlier direction and must not guide current behavior.
+The Settings selector has been removed; the QA permission ceiling and approval-required default
+apply unconditionally. The persisted `operatingMode` field remains only to decode older settings.
+
+## Historical proposal
+
+The remainder of this document is retained as historical context only.
 Assumptions (correct these in one line if wrong):
 
 - **ADE** = Agentic Development Environment.
@@ -8,6 +15,8 @@ Assumptions (correct these in one line if wrong):
 - "Switch mode" means one switch inside one app, not a second installed app.
 - QA may read code, run tests, and write reports/evidence; it must not edit application source
   or widen its own permissions.
+- Hub is out of scope for FhraQA (decided 2026-12-10): QA mode hides the Hub surfaces and its
+  gateway ceiling stands alone instead of intersecting with Hub role ceilings.
 
 ## 1. Summary
 

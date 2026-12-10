@@ -9,9 +9,12 @@ import { useEffect, useSyncExternalStore, type CSSProperties, type ReactNode } f
 import { CentralIcon } from "~/lib/central-icons";
 import {
   DEFAULT_PROJECT_ICON,
+  projectAppearanceInitial,
   projectColorValue,
+  projectGradientValue,
   type ProjectAppearance,
   type ProjectColor,
+  type ProjectGradient,
 } from "~/lib/projectAppearance";
 import { cn } from "~/lib/utils";
 import { resolveExecutionResource } from "~/lib/wsHttpUrl";
@@ -83,6 +86,42 @@ export function ProjectEmojiGlyph({ emoji, className }: { emoji: string; classNa
   );
 }
 
+/** A gradient tile with the project's initial, drawn as SVG text so it scales with the box. */
+export function ProjectGradientGlyph({
+  gradient,
+  initial,
+  className,
+}: {
+  gradient: ProjectGradient;
+  initial: string;
+  className?: string;
+}) {
+  return (
+    <span
+      aria-hidden
+      className={cn(
+        "inline-flex shrink-0 items-center justify-center overflow-hidden rounded-[3px]",
+        className,
+      )}
+      style={{ backgroundImage: projectGradientValue(gradient) }}
+    >
+      <svg viewBox="0 0 20 20" className="size-full">
+        <text
+          x="10"
+          y="10.5"
+          dominantBaseline="central"
+          textAnchor="middle"
+          fontSize="12"
+          fontWeight="600"
+          fill="#fff"
+        >
+          {initial}
+        </text>
+      </svg>
+    </span>
+  );
+}
+
 /** The two-letter badge shown for a project without an emoji/icon appearance. */
 export function projectInitials(label: string): string {
   const words = label
@@ -126,17 +165,39 @@ type ProjectGlyphProps = {
   cwd: string;
   expanded: boolean;
   appearance?: ProjectAppearance | null | undefined;
+  /** Name used for the initial on a gradient logo; the folder name is the fallback. */
+  label?: string | undefined;
 };
 
-/** An emoji, icon, or folder color chosen in Edit project wins over the detected favicon. */
+/** An emoji, icon, gradient, or uploaded logo chosen in Edit project wins over the detected favicon. */
 export function ProjectSidebarIcon({
   cwd,
   expanded,
   appearance,
+  label,
   glyphClassName = "size-4",
 }: ProjectGlyphProps & { glyphClassName?: string }) {
   if (appearance?.kind === "emoji") {
     return <ProjectEmojiGlyph emoji={appearance.emoji} className={glyphClassName} />;
+  }
+  if (appearance?.kind === "gradient") {
+    return (
+      <ProjectGradientGlyph
+        gradient={appearance.gradient}
+        initial={projectAppearanceInitial(label ?? cwd.split(/[/\\]/).findLast(Boolean) ?? "")}
+        className={glyphClassName}
+      />
+    );
+  }
+  if (appearance?.kind === "image") {
+    return (
+      <img
+        src={appearance.dataUrl}
+        alt=""
+        aria-hidden="true"
+        className={cn(LOGO_FRAME_CLASS_NAME, glyphClassName, "object-cover")}
+      />
+    );
   }
   if (appearance?.kind === "icon" && appearance.icon !== DEFAULT_PROJECT_ICON) {
     return (
@@ -192,6 +253,8 @@ export function ProjectDisclosureChevron({
 }: ProjectGlyphProps & { className?: string }) {
   if (
     appearance?.kind === "emoji" ||
+    appearance?.kind === "gradient" ||
+    appearance?.kind === "image" ||
     (appearance?.kind === "icon" && appearance.icon !== DEFAULT_PROJECT_ICON)
   ) {
     return <DisclosureChevron open={expanded} className={className} />;

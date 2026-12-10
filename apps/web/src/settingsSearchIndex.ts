@@ -307,13 +307,6 @@ export const SETTINGS_SEARCH_ENTRIES: readonly SettingsSearchEntry[] = [
     target: null,
   },
   {
-    id: "archived:archived-threads",
-    section: "archived",
-    title: "settings:archivedThreads",
-    keywords: ["settings:viewAndRestoreArchivedThreadsUnarchiveHistory"],
-    target: null,
-  },
-  {
     id: "usage:usage",
     section: "usage",
     title: "settings:nav_usage",

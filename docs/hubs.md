@@ -99,8 +99,12 @@ marks the hub in the sidebar and in the chat header.
 
 ## Talk to the coordinator
 
-The coordinator directs work; threads do the work. It does not write application code itself.
-Each message you send ends up in one of three places:
+The coordinator is the group's host: it answers coordination questions and routes work to the
+right bot or thread. Mention a bot with `@name` to ask it directly. The bot's final answer appears
+in the same conversation beneath your message, along with its progress and status; open its task
+thread only when you want to inspect the work in detail. The composer model picker can switch the
+coordinator conversation to another provider in place; the model in Hub settings remains its
+default. Each message you send ends up in one of three places:
 
 - **Answered in place**: quick questions, status checks, and short explanations.
 - **Sent to an existing thread**: a follow-up for a thread already working in that area, instead
@@ -158,18 +162,19 @@ Every Monday, summarize open pull requests.
 
 A hub can have several bots beside its coordinator: a reviewer, a docs writer, a QA
 bot, or any recurring job you want handed off. Each bot keeps its own name, its
-instructions, and optionally its own model.
+instructions, and its own model. Two bots may use the same provider or different
+providers; changing a bot's model changes that bot only.
 
 1. Open the **Hubs** panel and choose **+** next to **Bots**.
-2. Give the bot a name, say what it does, and pick a model if it should not run on
-   the hub's **Thread model** default.
+2. Give the bot a name, say what it does, and pick the model it runs on.
 3. Choose **Save bot**. The bot appears in the panel and in the coordinator's roster
    on its next turn.
 
-A bot that keeps **Use default** as its model follows the hub's thread model
-default. Turn on **Review only** for a bot that should verify work instead of
-changing it: it keeps read and bookkeeping tools and drops automation, browser,
-device, and computer control.
+Older bots that followed the hub's **Thread model** default are pinned to the
+model they were effectively using the next time the roster is saved. Turn on
+**Review only** for a bot that should verify work instead of changing it: it keeps
+read and bookkeeping tools and drops automation, browser, device, and computer
+control.
 
 Instead of building the roster bot by bot, choose **Bot templates** (the sparkle
 button next to **Bots**) and apply a preset team: **Product team** (Frontend,
@@ -181,12 +186,21 @@ handed to. A hub with no bots yet can also seed the default Product team with
 **Add default bots**.
 
 Ask for work in the coordinator conversation, or address the bot directly with
-`@Reviewer`. The coordinator starts a thread for it with the bot's instructions
-and model. A task freezes its bot when it starts, so editing a bot later never
-widens work already in flight.
+`@Reviewer`. The coordinator starts a task thread for it with the bot's instructions
+and model. The bot's final answer appears in the shared Hub conversation under your
+message, so you can talk with the team without switching between bot threads. A task
+freezes its bot when it starts, so editing a bot later never widens work already in
+flight.
 
-To change a bot, click its row in the panel. To remove one, open it and choose
-**Remove bot**; threads it already started keep their frozen instructions.
+Each bot also has its own standing conversation in the hub. Clicking the bot's row
+in the panel opens that conversation; the gear on the row opens the bot editor.
+To remove a bot, open its editor and choose **Remove bot**; its standing
+conversation is archived, while task threads it already started keep their frozen
+instructions.
+
+Each bot keeps private memory separate from the hub's shared memory. A bot saves
+its own notes with `fhra_project_remember` using `scope: "bot"`; those notes load
+only into that bot's standing conversation and its task threads.
 
 You can also start a thread in a hub yourself: open a new chat while the hub is active. The
 hub's **Thread model** and **Thread effort** are only the starting default for each new chat.

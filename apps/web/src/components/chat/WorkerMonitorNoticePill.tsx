@@ -1,7 +1,5 @@
-import { ProjectId, ThreadId } from "@fhra/contracts";
-import { useState } from "react";
+import { ThreadId } from "@fhra/contracts";
 import type { WorkLogEntry, WorkLogFhraWorkerNotice } from "../../workLog";
-import { readNativeApi } from "~/nativeApi";
 import { cn } from "~/lib/utils";
 import { MUTED_LABEL_TEXT_CLASS_NAME } from "~/surfaceStyles";
 import { Button } from "../ui/button";
@@ -36,29 +34,7 @@ export function WorkerMonitorNoticePill({
 }: WorkerMonitorNoticePillProps) {
   const { t } = useTranslation();
 
-  const [pendingAction, setPendingAction] = useState<"retry" | "stop" | null>(null);
-  const [error, setError] = useState<string | null>(null);
   const needsYouThread = notice.kind === "needs-you" ? notice.threads[0] : undefined;
-  const projectId = needsYouThread?.projectId ?? null;
-
-  const resolveWorker = (action: "retry" | "stop") => {
-    const api = readNativeApi();
-    if (!api || !needsYouThread || !projectId || pendingAction !== null) return;
-    setPendingAction(action);
-    setError(null);
-    void api.projectAgent
-      .resolveWorker({
-        requestId: `worker-resolve:${entry.id}:${action}`,
-        projectId: ProjectId.makeUnsafe(projectId),
-        threadId: ThreadId.makeUnsafe(needsYouThread.threadId),
-        action,
-      })
-      .then(() => setPendingAction(null))
-      .catch((err: unknown) => {
-        setPendingAction(null);
-        setError(err instanceof Error ? err.message : String(err));
-      });
-  };
 
   return (
     <div
@@ -139,43 +115,18 @@ export function WorkerMonitorNoticePill({
           {notice.phrase ? <span>{t("chat:symbol3", { value0: notice.phrase })}</span> : null}
         </>
       )}
-      {needsYouThread && projectId ? (
+      {needsYouThread && (notice.actions ?? []).includes("open") ? (
         <span className="inline-flex items-center gap-1">
-          {(notice.actions ?? []).includes("retry") ? (
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              disabled={pendingAction !== null}
-              onClick={() => resolveWorker("retry")}
-            >
-              {t("common:common_retry")}
-            </Button>
-          ) : null}
-          {(notice.actions ?? []).includes("stop") ? (
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              disabled={pendingAction !== null}
-              onClick={() => resolveWorker("stop")}
-            >
-              {t("chat:stopWorker")}
-            </Button>
-          ) : null}
-          {(notice.actions ?? []).includes("open") ? (
-            <Button
-              type="button"
-              size="sm"
-              variant="ghost"
-              onClick={() => onOpenThread?.(ThreadId.makeUnsafe(needsYouThread.threadId))}
-            >
-              {t("workspace:timeline_openThread")}
-            </Button>
-          ) : null}
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            onClick={() => onOpenThread?.(ThreadId.makeUnsafe(needsYouThread.threadId))}
+          >
+            {t("workspace:timeline_openThread")}
+          </Button>
         </span>
       ) : null}
-      {error ? <span className="text-destructive">{error}</span> : null}
     </div>
   );
 }

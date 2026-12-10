@@ -1058,6 +1058,7 @@
   "reviewFilesChangedCount_other": "{{count}} files changed · Review changes",
   "emptyLandingProjectHeading": "What should we do in <project/>?",
   "emptyLandingGreeting_morning": "Good morning",
+  "emptyLandingGreeting_afternoon": "Good afternoon",
   "emptyLandingGreeting_evening": "Good evening",
   "emptyLandingOverview_threadsLabel": "Recent threads",
   "emptyLandingOverview_chatsLabel": "Recent chats",

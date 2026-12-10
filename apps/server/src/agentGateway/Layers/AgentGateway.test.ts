@@ -46,7 +46,6 @@ import { TestClock } from "effect/testing";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 
 import { AutomationService } from "../../automation/Services/AutomationService.ts";
-import { ProjectAgentService } from "../../projectAgent/Services/ProjectAgentService.ts";
 import { TodoService } from "../../todo/Services/TodoService.ts";
 import { GitCore } from "../../git/Services/GitCore.ts";
 import { GitManager } from "../../git/Services/GitManager.ts";
@@ -70,8 +69,6 @@ import { OrchestrationProjectionSnapshotQueryLive } from "../../orchestration/La
 import { OrchestrationCommandReceiptRepositoryLive } from "../../persistence/Layers/OrchestrationCommandReceipts.ts";
 import { OrchestrationCommandReceiptRepository } from "../../persistence/Services/OrchestrationCommandReceipts.ts";
 import { OrchestrationEventStoreLive } from "../../persistence/Layers/OrchestrationEventStore.ts";
-import { HubWorkRepositoryLive } from "../../persistence/Layers/HubWorkRepository.ts";
-import { ProjectAgentRepositoryLive } from "../../persistence/Layers/ProjectAgentRepository.ts";
 import { ManagedAttachmentRepositoryLive } from "../../persistence/Layers/ManagedAttachments.ts";
 import { OrchestrationEventStore } from "../../persistence/Services/OrchestrationEventStore.ts";
 import { OrchestrationEventDeliveryRepository } from "../../persistence/Services/OrchestrationEventDeliveries.ts";
@@ -403,12 +400,10 @@ function makeHarnessLayer(
   options: {
     readonly remoteEnvironment?: boolean;
     readonly remoteConnections?: HostConnectionRegistry;
-    readonly threadPrincipal?: "unmanaged" | "group-member" | "worker" | "coordinator";
     readonly listModels?: (typeof ProviderDiscoveryService)["Service"]["listModels"];
     readonly threadDetails?: ReadonlyMap<string, OrchestrationThread>;
     readonly slowThreadDetailId?: ThreadIdType;
     readonly projectionTurns?: ProjectionTurnRepositoryShape;
-    readonly hubCoordinator?: boolean;
     readonly dispatch?: (typeof OrchestrationEngineService)["Service"]["dispatch"];
     readonly commandReceipts?: (typeof OrchestrationCommandReceiptRepository)["Service"];
     readonly failDispatch?: (command: OrchestrationCommand) => boolean;
@@ -429,9 +424,6 @@ function makeHarnessLayer(
     readonly failRemoveWorktree?: boolean;
     readonly failDeleteBranch?: boolean;
     readonly failOperationComplete?: boolean;
-    readonly recordManagedWorkerThreads?: (
-      input: Parameters<(typeof ProjectAgentService)["Service"]["recordManagedWorkerThreads"]>[0],
-    ) => Effect.Effect<void, Error>;
     readonly pauseAfterReservation?: {
       readonly entered: Deferred.Deferred<void>;
       readonly release: Deferred.Deferred<void>;
@@ -887,46 +879,6 @@ function makeHarnessLayer(
         };
       }),
   } as unknown as (typeof AutomationService)["Service"]);
-
-  const projectAgentLayer = Layer.succeed(ProjectAgentService, {
-    resolvePrincipalForThread: (threadId: ThreadIdType) =>
-      Effect.succeed(
-        options.threadPrincipal
-          ? { kind: options.threadPrincipal, threadId, projectId: PROJECT_ID, taskId: null }
-          : options.hubCoordinator
-            ? { kind: "coordinator" as const, projectId: PROJECT_ID }
-            : { kind: "user" as const },
-      ),
-    assertCallerMayDriveManagedThread: () => Effect.void,
-    getOverview: () =>
-      Effect.succeed({
-        projectId: PROJECT_ID,
-        configured: false,
-        config: null,
-        goal: null,
-        digest: null,
-        linkedProjectIds: [],
-        blockers: [],
-        recentOutcomes: [],
-        coordinatorStatus: "unconfigured",
-      }),
-    listTasks: () => Effect.succeed({ tasks: [], nextCursor: null }),
-    readDocument: () => Effect.fail(new Error("not configured")),
-    writeDocument: () => Effect.fail(new Error("not configured")),
-    reportResult: () => Effect.fail(new Error("not configured")),
-    buildContextPacket: () => Effect.fail(new Error("not configured")),
-    formatContextPacketForTurn: () => Effect.succeed(""),
-    authorizeManagedGoalCreation: () => Effect.void,
-    assertCallerMayCreateThreadInProject: () => Effect.void,
-    recordManagedWorkerThreads: options.recordManagedWorkerThreads ?? (() => Effect.void),
-    scheduleDigest: () => Effect.void,
-    reconcilePendingWakes: () => Effect.void,
-    inspectWorkerHealth: () => Effect.void,
-    listEvidence: () => Effect.succeed({ evidence: [] }),
-    listThreadIndex: () => Effect.succeed({ threads: [] }),
-    excludeThread: () => Effect.fail(new Error("not configured")),
-    backfillSummaries: () => Effect.fail(new Error("not configured")),
-  } as unknown as (typeof ProjectAgentService)["Service"]);
 
   // To-do tool behavior is covered in todoTools.test.ts; the gateway only needs the service.
   const todoLayer = Layer.succeed(TodoService, {
@@ -1450,7 +1402,7 @@ function makeHarnessLayer(
     Layer.provide(snapshotLayer),
     Layer.provide(engineLayer),
     Layer.provide(automationLayer),
-    Layer.provide(Layer.mergeAll(projectAgentLayer, todoLayer)),
+    Layer.provide(todoLayer),
     Layer.provide(gitLayer),
     Layer.provide(gitManagerLayer),
     Layer.provide(providerDiscoveryLayer),
@@ -1473,15 +1425,6 @@ function makeHarnessLayer(
           ? Layer.succeed(OrchestrationCommandReceiptRepository, options.commandReceipts)
           : Layer.empty,
       ),
-    ),
-    Layer.provide(
-      options.hubCoordinator
-        ? Layer.mergeAll(
-            HubWorkRepositoryLive,
-            ProjectAgentRepositoryLive,
-            ManagedAttachmentRepositoryLive,
-          ).pipe(Layer.provide(SqlitePersistenceMemory))
-        : Layer.empty,
     ),
   );
 
@@ -2518,20 +2461,6 @@ describe("AgentGateway", () => {
         "fhra_create_todo",
         "fhra_list_todos",
         "fhra_update_todo",
-        // Group tools the coordinator delegates through — the playbook names
-        // these, so a capability regression would silently gut delegation.
-        "fhra_project_get_overview",
-        "fhra_project_list_tasks",
-        "fhra_project_read_document",
-        "fhra_project_write_document",
-        "fhra_project_report_result",
-        "fhra_project_context",
-        "fhra_project_remember",
-        "fhra_project_forget",
-        "fhra_project_link_repository",
-        "fhra_project_library_list",
-        "fhra_project_library_add",
-        "fhra_project_list_threads",
       ]);
       const createThreadProperties = tools.find((tool) => tool.name === "fhra_create_thread")
         ?.inputSchema.properties;
@@ -3140,65 +3069,6 @@ describe("AgentGateway", () => {
       );
     }).pipe(Effect.provide(gatewayLayer));
   });
-
-  for (const kind of ["unmanaged", "group-member", "worker", "coordinator"] as const) {
-    it.effect(`applies remote write policy to the real thread principal: ${kind}`, () => {
-      const connection: HostConnection = {
-        hostId: "paired-book",
-        environmentId: "book",
-        hostName: "Book",
-        state: "connected",
-        transport: "cloudflare",
-        startedAt: NOW,
-        credentialExpiresAt: "2027-01-01T00:00:00.000Z",
-        wsPath: "/unused",
-        executionScope: {
-          environmentId: "book",
-          accountAuthority: "https://example.invalid",
-          userId: "user",
-          organizationId: "org",
-          channel: "dev",
-        },
-      };
-      const forwarded: unknown[] = [];
-      const lifetime = new AbortController();
-      class TestConnections extends HostConnectionRegistry {
-        override list() {
-          return [connection];
-        }
-        override get() {
-          return connection;
-        }
-        override connectionSignal() {
-          return lifetime.signal;
-        }
-        override async call(...args: Parameters<HostConnectionRegistry["call"]>) {
-          forwarded.push(args[3]);
-          return { content: [{ type: "text", text: JSON.stringify({ accepted: true }) }] };
-        }
-      }
-      const { gatewayLayer, makeHarness } = makeHarnessLayer(baseThreads, [], {
-        remoteEnvironment: true,
-        remoteConnections: new TestConnections(),
-        threadPrincipal: kind,
-      });
-      return Effect.gen(function* () {
-        const harness = yield* makeHarness;
-        const response = yield* harness.callTool({
-          token: "token-parent",
-          name: "fhra_send_message",
-          args: { environmentId: "book", threadId: "remote-target", message: "continue" },
-        });
-        const denied = kind === "worker" || kind === "coordinator";
-        assert.equal(response.status, 200);
-        assert.equal(response.result?.isError === true, denied);
-        assert.lengthOf(forwarded, denied ? 0 : 1);
-        if (denied)
-          assert.include(JSON.stringify(response.result), "ownership is local to the hub");
-        else assert.equal(toolResultJson(response.result).accepted, true);
-      }).pipe(Effect.provide(gatewayLayer));
-    });
-  }
 
   it.effect("records a remote creation recap on the local caller turn", () => {
     const connection: HostConnection = {
@@ -4169,8 +4039,6 @@ describe("AgentGateway", () => {
           ...args,
           threads: args.threads.map((spec) => ({
             ...spec,
-            taskKey: "ignored-outside-hubs",
-            routingReason: "Hub-only metadata does not change this standalone request",
           })),
         },
       });
@@ -4744,39 +4612,6 @@ describe("AgentGateway", () => {
         harness.branchDeletes.map(({ branch }) => branch).toSorted(),
         harness.worktreeCreates.map(({ newBranch }) => newBranch).toSorted(),
       );
-    }).pipe(Effect.provide(gatewayLayer));
-  });
-
-  it.effect("compensates a registration failure before committing created threads", () => {
-    const registrationStatuses: Array<string | null> = [];
-    let readStatus: (() => string | null) | undefined;
-    const { gatewayLayer, makeHarness } = makeHarnessLayer(baseThreads, [], {
-      recordManagedWorkerThreads: () =>
-        Effect.sync(() => registrationStatuses.push(readStatus?.() ?? null)).pipe(
-          Effect.andThen(Effect.fail(new Error("worker registration failed"))),
-        ),
-    });
-    return Effect.gen(function* () {
-      const harness = yield* makeHarness;
-      readStatus = () => harness.getOperationStatus("turn-parent-active");
-      const request = {
-        token: "token-parent",
-        name: "fhra_create_threads",
-        args: {
-          requestId: "registration-failure",
-          threads: [
-            { prompt: "track before committing", target: { provider: "codex", model: "gpt-5.5" } },
-          ],
-        },
-      } as const;
-      const response = yield* harness.callTool(request);
-      assert.isTrue(isToolError(response.result));
-      assert.deepEqual(registrationStatuses, ["dispatching"]);
-      assert.equal(harness.getOperationStatus("turn-parent-active"), "failed");
-      assert.equal(dispatchedCount(harness, "thread.delete"), 1);
-      const replay = yield* harness.callTool(request);
-      assert.isTrue(isToolError(replay.result));
-      assert.equal(dispatchedCount(harness, "thread.create"), 1);
     }).pipe(Effect.provide(gatewayLayer));
   });
 
@@ -5564,109 +5399,6 @@ describe("AgentGateway", () => {
       assert.equal(harness.dispatched.length, 0);
     }).pipe(Effect.provide(gatewayLayer));
   });
-
-  it.effect(
-    "dates coordinator sends at dispatch and replays accepted ordinary turns without hiding collisions",
-    () => {
-      const sourceId = MessageId.makeUnsafe("old-human-context");
-      const caller = makeThreadDetail(makeThreadShell("thread-parent"));
-      const target = makeThreadDetail(makeThreadShell("thread-child"));
-      const source = {
-        id: sourceId,
-        role: "user" as const,
-        text: "Original constraints",
-        attachments: [],
-        turnId: null,
-        streaming: false,
-        source: "native" as const,
-        createdAt: NOW,
-        updatedAt: NOW,
-      };
-      const engineLayer = OrchestrationEngineLive.pipe(
-        Layer.provide(OrchestrationProjectionPipelineLive),
-        Layer.provideMerge(OrchestrationProjectionSnapshotQueryLive),
-        Layer.provide(OrchestrationEventStoreLive),
-        Layer.provideMerge(OrchestrationCommandReceiptRepositoryLive),
-        Layer.provide(SqlitePersistenceMemory),
-        Layer.provide(ServerSettingsService.layerTest()),
-        Layer.provide(ServerConfig.layerTest(process.cwd(), process.cwd())),
-        Layer.provide(NodeServices.layer),
-      );
-      return Effect.gen(function* () {
-        const engine = yield* OrchestrationEngineService;
-        const receipts = yield* OrchestrationCommandReceiptRepository;
-        const snapshots = yield* ProjectionSnapshotQuery;
-        yield* engine.dispatch({
-          type: "project.create",
-          commandId: CommandId.makeUnsafe("setup-project"),
-          projectId: PROJECT_ID,
-          title: "Demo",
-          workspaceRoot: "/tmp/demo",
-          defaultModelSelection: null,
-          createdAt: NOW,
-        });
-        yield* engine.dispatch({
-          type: "thread.create",
-          commandId: CommandId.makeUnsafe("setup-thread"),
-          threadId: target.id,
-          projectId: PROJECT_ID,
-          title: target.title,
-          modelSelection: target.modelSelection,
-          runtimeMode: target.runtimeMode,
-          interactionMode: target.interactionMode,
-          branch: null,
-          worktreePath: null,
-          createdAt: NOW,
-        });
-        const { gatewayLayer, makeHarness } = makeHarnessLayer(baseThreads, [], {
-          hubCoordinator: true,
-          dispatch: engine.dispatch,
-          commandReceipts: receipts,
-          // Hold the gateway's read snapshot behind the real engine's committed projection.
-          threadDetails: new Map([[caller.id, { ...caller, messages: [source] }]]),
-        });
-        yield* Effect.gen(function* () {
-          const harness = yield* makeHarness;
-          const before = Date.now();
-          const input = {
-            token: "token-parent",
-            name: "fhra_send_message",
-            args: {
-              threadId: target.id,
-              message: "Continue this task",
-              contextMessageIds: [sourceId],
-            },
-          };
-          const response = yield* harness.callTool(input);
-          assert.isFalse(isToolError(response.result), toolErrorText(response.result));
-          const turn = harness.dispatched[0]!;
-          if (turn.type !== "thread.turn.start") throw new Error("Expected dispatched turn");
-          assert.isAtLeast(Date.parse(turn.createdAt), before);
-          assert.isAtMost(Date.parse(turn.createdAt), Date.now());
-          assert.include(turn.message.text, NOW);
-          // Cross a real timestamp tick before replaying against the stale read snapshot.
-          yield* Effect.promise(() => new Promise<void>((resolve) => setTimeout(resolve, 5)));
-          const replay = yield* harness.callTool(input);
-          assert.isFalse(isToolError(replay.result), toolErrorText(replay.result));
-          const accepted = yield* snapshots.getThreadDetailById(target.id);
-          assert.isTrue(Option.isSome(accepted));
-          if (Option.isNone(accepted)) throw new Error("Missing accepted thread");
-          assert.lengthOf(accepted.value.messages, 1);
-          assert.equal(accepted.value.messages[0]?.createdAt, turn.createdAt);
-          // A changed target interaction mode must still fail the complete command fingerprint.
-          harness.setThreadDetail({ ...target, interactionMode: "plan" });
-          const collision = yield* harness.callTool(input);
-          assert.isTrue(isToolError(collision.result));
-          assert.include(toolErrorText(collision.result), "different command content");
-          harness.setThreadDetail(accepted.value);
-          const dispatchCount = harness.dispatched.length;
-          const projectedReplay = yield* harness.callTool(input);
-          assert.equal(toolResultJson(projectedReplay.result).replayed, true);
-          assert.equal(harness.dispatched.length, dispatchCount);
-        }).pipe(Effect.provide(gatewayLayer));
-      }).pipe(Effect.provide(engineLayer));
-    },
-  );
 
   it.effect("steers a running natively-steerable thread when no mode is given", () => {
     const { gatewayLayer, makeHarness } = makeHarnessLayer([

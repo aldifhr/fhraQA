@@ -42,7 +42,6 @@ import {
   WS_METHODS,
   WsCompatibilityError,
   WsFeatureRpcGroup,
-  WsProjectAgentRpcGroup,
   type AutomationStreamEvent,
   type TodoStreamEvent,
   type GitActionProgressEvent,
@@ -54,7 +53,6 @@ import {
   type OrchestrationEvent,
   type OrchestrationShellStreamItem,
   type OrchestrationThreadStreamItem,
-  type ProjectAgentStreamEvent,
   type ProjectDevServerEvent,
   type ProjectFileChangeEvent,
   type ProjectWatchFileInput,
@@ -299,7 +297,7 @@ function awaitWithAbort<A>(promise: Promise<A>, signal: AbortSignal | undefined)
 // real RPC error (or an `unsupported-platform` availability) to render its
 // blocked state. Merging here keeps one socket and one client.
 const makeRpcClient = RpcClient.make(
-  WsFeatureRpcGroup.merge(WsDeviceRpcGroup).merge(WsComputerRpcGroup).merge(WsProjectAgentRpcGroup),
+  WsFeatureRpcGroup.merge(WsDeviceRpcGroup).merge(WsComputerRpcGroup),
 );
 const makeBootstrapRpcClient = RpcClient.make(WsBootstrapRpcGroup);
 const REQUEST_TIMEOUT_MS = 60_000;
@@ -1265,7 +1263,6 @@ export class WsTransport {
   private prefetchCoalesceTimer: number | null = null;
   private readonly threadSubscriptions = new Map<string, unknown>();
   private readonly projectFileSubscriptions = new Map<string, ProjectFileChangeSubscription>();
-  private readonly projectAgentSubscriptions = new Map<string, unknown>();
   private compatibility: WsBootstrapNegotiateResult | null = null;
   private compatibilityIssue: WsCompatibilityError | null = null;
   // Tracks the last server generation this transport observed so cross-restart
@@ -1424,22 +1421,6 @@ export class WsTransport {
         this.threadSubscriptions.set(threadId, input);
         const client = await awaitWithAbort(this.getClient(), abortScope.signal);
         await this.startThreadStream(client, threadId, input as never, wasSubscribed);
-        return undefined as T;
-      }
-      if (method === WS_METHODS.subscribeProjectAgentEvents) {
-        const projectId = (params as { projectId: string }).projectId;
-        const streamKey = `projectAgent.events:${projectId}`;
-        this.resetStreamCapacityRetry(streamKey);
-        this.resetStreamCompletionRetry(streamKey);
-        this.projectAgentSubscriptions.set(projectId, params);
-        const client = await awaitWithAbort(this.getClient(), abortScope.signal);
-        // An unsubscribe that landed during the connect wait already dropped the
-        // registration (and a resubscribe replaced it) — only stream when this
-        // request is still the registered one.
-        if (this.projectAgentSubscriptions.get(projectId) !== params) {
-          return undefined as T;
-        }
-        this.startProjectAgentEventStream(client, projectId, params);
         return undefined as T;
       }
 
@@ -1856,7 +1837,6 @@ export class WsTransport {
     this.streamCleanups.clear();
     this.activeThreadStreamInputs.clear();
     this.projectFileSubscriptions.clear();
-    this.projectAgentSubscriptions.clear();
     this.threadStreamFailureListeners.clear();
     this.shellStreamFailureListeners.clear();
     this.latestServerConfigSnapshot = null;
@@ -2547,9 +2527,6 @@ export class WsTransport {
         }
         for (const [key, subscription] of this.projectFileSubscriptions) {
           this.startProjectFileChangeStream(client, key, subscription);
-        }
-        for (const [projectId, params] of this.projectAgentSubscriptions) {
-          this.startProjectAgentEventStream(client, projectId, params);
         }
         // A completed probe and stream restore reset connection backoff even
         // when a close lands at this final boundary. The separate defect budget
@@ -3382,43 +3359,6 @@ export class WsTransport {
     );
     this.streamCleanups.set(key, cancel);
     this.streamSettled.set(key, settled);
-  }
-
-  /**
-   * Detach a project-agent event stream entirely: drop the resubscribe-on-reconnect
-   * registration and cancel the live stream scope. `subscribeProjectAgentEvents`
-   * re-registers from scratch when needed.
-   */
-  async unsubscribeProjectAgentEvents(projectId: string): Promise<void> {
-    this.projectAgentSubscriptions.delete(projectId);
-    await this.stopStream(`projectAgent.events:${projectId}`);
-  }
-
-  /**
-   * Start (or restart) a project-agent event stream. The restart closure keeps the
-   * standard stream recovery paths alive — unexpected-completion reconnects and
-   * admission retries run through startStream, and the recursion means a restarted
-   * stream can itself restart instead of dying after one completion.
-   */
-  private startProjectAgentEventStream(
-    client: RpcClientInstance,
-    projectId: string,
-    params: unknown,
-  ): void {
-    const streamKey = `projectAgent.events:${projectId}`;
-    this.startStream<ProjectAgentStreamEvent>(
-      client,
-      streamKey,
-      client[WS_METHODS.subscribeProjectAgentEvents](params as never),
-      (event) => this.emit(WS_CHANNELS.projectAgentEvent, event),
-      () => {
-        if (!this.projectAgentSubscriptions.has(projectId)) return;
-        void this.getClient().then((nextClient) => {
-          if (!this.projectAgentSubscriptions.has(projectId)) return;
-          this.startProjectAgentEventStream(nextClient, projectId, params);
-        });
-      },
-    );
   }
 
   private stopStream(

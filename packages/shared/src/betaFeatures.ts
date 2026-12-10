@@ -19,9 +19,6 @@ import {
  */
 export type BetaOnlyFeature = string;
 
-/** Hubs (Stable and Beta): the coordinator, its threads, the Hub panel and Library. */
-export const GROUPS_BETA_FEATURE = "groups";
-
 /** Inbox (Stable and Beta): the Inbox page and its `stats.getRecap` RPC. */
 export const INBOX_BETA_FEATURE = "inbox";
 

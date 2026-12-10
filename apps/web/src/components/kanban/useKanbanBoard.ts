@@ -14,7 +14,6 @@ import { toastManager } from "~/components/ui/toast";
 import { useComposerDraftStore } from "../../composerDraftStore";
 import { useKanbanUiStore } from "../../kanbanUiStore";
 import { isHomeChatContainerProject } from "../../lib/chatProjects";
-import { isGroupContainerProject } from "../../lib/groupProjects";
 import { useStore } from "../../store";
 import {
   createLastActivityTimestampSelector,
@@ -62,8 +61,6 @@ export function useKanbanBoard(): KanbanBoard {
   const lastActivityTimestampMsByThreadId = useStore(selectLastActivityTimestamps);
   const homeDir = useWorkspacePathsStore((state) => state.homeDir);
   const chatWorkspaceRoot = useWorkspacePathsStore((state) => state.chatWorkspaceRoot);
-  const studioWorkspaceRoot = useWorkspacePathsStore((state) => state.studioWorkspaceRoot);
-  const groupsWorkspaceRoot = useWorkspacePathsStore((state) => state.groupsWorkspaceRoot);
   const projectSortOrder = settings.sidebarProjectSortOrder;
   const kanbanViewMode = useKanbanUiStore((state) => state.kanbanViewMode);
   const kanbanNeedsReviewFilter = useKanbanUiStore((state) => state.kanbanNeedsReviewFilter);
@@ -77,18 +74,8 @@ export function useKanbanBoard(): KanbanBoard {
     const chatContainers = allProjects.filter((project) =>
       isHomeChatContainerProject(project, { homeDir, chatWorkspaceRoot }),
     );
-    // Group containers are intentionally excluded: a group coordinates chats
-    // rather than owning a task board, and its threads surface on the Groups
-    // view, not Kanban.
     const otherProjects = allProjects.filter(
-      (project) =>
-        !isHomeChatContainerProject(project, { homeDir, chatWorkspaceRoot }) &&
-        !isGroupContainerProject(project, {
-          homeDir,
-          chatWorkspaceRoot,
-          studioWorkspaceRoot,
-          groupsWorkspaceRoot,
-        }),
+      (project) => !isHomeChatContainerProject(project, { homeDir, chatWorkspaceRoot }),
     );
     const canonicalContainer =
       chatContainers.find((project) => project.kind === "chat") ?? chatContainers[0] ?? null;
@@ -107,15 +94,7 @@ export function useKanbanBoard(): KanbanBoard {
       ],
       projectIdAliases: aliases,
     };
-  }, [
-    allProjects,
-    chatWorkspaceRoot,
-    groupsWorkspaceRoot,
-    homeDir,
-    projectSortOrder,
-    studioWorkspaceRoot,
-    threads,
-  ]);
+  }, [allProjects, chatWorkspaceRoot, homeDir, projectSortOrder, threads]);
   const draftsByThreadId = useComposerDraftStore((state) => state.draftsByThreadId);
   const draftThreadsByThreadId = useComposerDraftStore((state) => state.draftThreadsByThreadId);
   const draftOrderByProjectId = useKanbanUiStore((state) => state.draftOrderByProjectId);

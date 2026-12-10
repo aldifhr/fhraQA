@@ -5,7 +5,6 @@
 
 import {
   type EditorId,
-  type HubWorkItem,
   type MessageId,
   type ProviderMentionReference,
   type ResolvedKeybindingsConfig,
@@ -48,7 +47,6 @@ import {
   type WorktreeSetupSnapshot,
   type WorktreeSetupStep,
 } from "../../types";
-import { HubWorkItemCards } from "./group/HubWorkItemCard";
 import { AsyncUserInputCard } from "./AsyncUserInputCard";
 import ChatMarkdown from "../ChatMarkdown";
 import {
@@ -151,14 +149,13 @@ import {
   resolveThreadFindJumpTarget,
   resolveWorkEntryJumpTarget,
   resolveLiveTailClaim,
+  rewriteThreadIdsAsMarkdownLinks,
   standaloneWorkGroupListEntries,
   fhraThreadCreationsOf,
   type StableMessagesTimelineRowsState,
   type TurnTiming,
   withoutLiveToolCallRun,
 } from "./MessagesTimeline.logic";
-import { rewriteThreadIdsAsMarkdownLinks } from "./project/projectPanel.logic";
-import { summarizeToolCallGroup } from "./toolCallGroup.logic";
 import { LiveToolCallLine, ToolCallGroupSummaryRow } from "./ToolCallGroupSummaryRow";
 import { TurnHeaderLine } from "./TurnHeaderLine";
 import { useTailAnchorScroll } from "./useTailAnchorScroll";
@@ -512,7 +509,6 @@ interface MessagesTimelineProps {
   timelineEntries: ReturnType<typeof deriveTimelineEntries>;
   /** Stable source messages, before plans/tools reshape the presentation rows. */
   messageChangeSignal?: unknown;
-  hubWorkItemsByMessageId?: ReadonlyMap<MessageId, readonly HubWorkItem[]> | undefined;
   /** Hub worker bots: `@Bot` tokens render as bot chips in sent user messages. */
   hubBots?: readonly HubBotMentionSource[];
   turnDiffSummaryByAssistantMessageId: Map<MessageId, TurnDiffSummary>;
@@ -636,7 +632,6 @@ export const MessagesTimeline = memo(function MessagesTimeline({
   isTemporaryThread: isTemporaryThreadProp,
   timelineEntries,
   messageChangeSignal: messageChangeSignalProp,
-  hubWorkItemsByMessageId,
   hubBots: hubBotsProp,
   turnDiffSummaryByAssistantMessageId,
   turnTimingByTurnId,
@@ -879,8 +874,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
       submittingEditedUserMessageId !== row.message.id &&
       !forkSource &&
       !crossTaskOrigin &&
-      !subagentThread &&
-      !hubWorkItemsByMessageId?.has(row.message.id),
+      !subagentThread,
     [
       expandedUserMessagesById,
       editingUserMessageId,
@@ -888,7 +882,6 @@ export const MessagesTimeline = memo(function MessagesTimeline({
       forkSource,
       crossTaskOrigin,
       subagentThread,
-      hubWorkItemsByMessageId,
     ],
   );
   const rowHeightHints = useTimelineRowHeightHints(
@@ -1207,7 +1200,11 @@ export const MessagesTimeline = memo(function MessagesTimeline({
               ) ?? root);
         const activeMatch = scope.querySelector('[data-chat-find-match="active"]');
         if (activeMatch instanceof HTMLElement) {
-          activeMatch.scrollIntoView({ block: "center", inline: "nearest", behavior: "smooth" });
+          activeMatch.scrollIntoView({
+            block: "center",
+            inline: "nearest",
+            behavior: "smooth",
+          });
           return;
         }
         if (narrationId !== undefined) {
@@ -1215,7 +1212,11 @@ export const MessagesTimeline = memo(function MessagesTimeline({
             `[data-chat-find-narration-id="${cssAttributeSelectorValue(narrationId)}"]`,
           );
           if (narration instanceof HTMLElement) {
-            narration.scrollIntoView({ block: "center", inline: "nearest", behavior: "smooth" });
+            narration.scrollIntoView({
+              block: "center",
+              inline: "nearest",
+              behavior: "smooth",
+            });
             return;
           }
         }
@@ -1257,7 +1258,11 @@ export const MessagesTimeline = memo(function MessagesTimeline({
           setCollapsedWorkExpanded(target.expandCollapsedWorkMessageId, true);
         }
         if (mounted instanceof HTMLElement) {
-          mounted.scrollIntoView({ block: "center", inline: "nearest", behavior: "smooth" });
+          mounted.scrollIntoView({
+            block: "center",
+            inline: "nearest",
+            behavior: "smooth",
+          });
           return;
         }
         // Not rendered yet (virtualized away): bring its row in, then center it.
@@ -1598,7 +1603,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
       row.turnHeader !== undefined &&
       (row.turnHeader.outcome !== "completed" || (row.turnHeader.resumedBy?.length ?? 0) > 0);
     const isCollapsedWorkExpanded = hasCollapsedWork
-      ? (expandedCollapsedWork[row.message.id] ?? false)
+      ? (expandedCollapsedWork[row.message.id] ?? true)
       : false;
     const settledCollapseTransition = isCollapsedWorkExpanded
       ? undefined
@@ -1652,28 +1657,8 @@ export const MessagesTimeline = memo(function MessagesTimeline({
       if (chunk.kind === "item") {
         return renderCollapsedTurnItem(chunk.item, keyPrefix);
       }
-      const summary = summarizeToolCallGroup(chunk.entries, t);
-      if (!summary) {
-        return chunk.entries.map((entry) =>
-          renderCollapsedTurnItem({ kind: "work", id: entry.id, entry }, keyPrefix),
-        );
-      }
-      const summaryOverrideKey = `turn:${row.message.id}:${chunk.id}`;
-      return (
-        <ToolCallGroupSummaryRow
-          key={`${keyPrefix}:tool-group:${row.message.id}:${chunk.id}`}
-          summary={summary}
-          open={toolGroupSummaryOverrides[summaryOverrideKey] ?? false}
-          onToggle={(open) => setToolGroupSummaryOpen(summaryOverrideKey, open)}
-          fontSizePx={normalizedChatFontSizePx}
-          renderChildren={() => (
-            <div className={WORK_ROW_DISCLOSED_CLASS_NAME}>
-              {chunk.entries.map((entry) =>
-                renderCollapsedTurnItem({ kind: "work", id: entry.id, entry }, keyPrefix),
-              )}
-            </div>
-          )}
-        />
+      return chunk.entries.map((entry) =>
+        renderCollapsedTurnItem({ kind: "work", id: entry.id, entry }, keyPrefix),
       );
     };
     return (
@@ -1697,59 +1682,63 @@ export const MessagesTimeline = memo(function MessagesTimeline({
             </DisclosureRegion>
           </div>
         )}
-        {row.turnHeader && (hasCollapsedWork || showsHeaderWithoutWork) && !conversationOnly && (
-          <div className="mb-3">
-            {hasCollapsedWork ? (
-              <Collapsible
-                className="group/collapsed-work"
-                open={isCollapsedWorkExpanded}
-                onOpenChange={(open) => {
-                  setCollapsedWorkExpanded(row.message.id, open);
-                }}
-              >
+        {!conversationOnly && isCollapsedWorkExpanded &&
+          collapsedTurnItems?.map((item) => renderCollapsedTurnItem(item, "expanded-settled-turn"))}
+        {row.turnHeader &&
+          (showsHeaderWithoutWork || (hasCollapsedWork && !isCollapsedWorkExpanded)) &&
+          !conversationOnly && (
+            <div className="mb-3">
+              {hasCollapsedWork ? (
+                <Collapsible
+                  className="group/collapsed-work"
+                  open={isCollapsedWorkExpanded}
+                  onOpenChange={(open) => {
+                    setCollapsedWorkExpanded(row.message.id, open);
+                  }}
+                >
+                  <TurnHeaderLine
+                    kind="settled"
+                    header={row.turnHeader}
+                    fontSize={chatTypographyStyle.fontSize}
+                    disclosure={{
+                      open: isCollapsedWorkExpanded,
+                      renderTrigger: (content) => (
+                        <CollapsibleTrigger
+                          // ChatView's click anchor preserves this trigger's screen position
+                          // while the disclosure height animates, so opening it should not tail-scroll.
+                          className="inline-flex min-w-0 items-center text-left transition-colors duration-200 hover:text-foreground"
+                        >
+                          {content}
+                        </CollapsibleTrigger>
+                      ),
+                    }}
+                  />
+                  <CollapsiblePanel>
+                    <div
+                      className={disclosureContentClassName(
+                        isCollapsedWorkExpanded,
+                        cn(WORK_ROW_STACK_CLASS_NAME, "mb-2.5"),
+                      )}
+                    >
+                      {chunkCollapsedTurnItems(collapsedTurnItems!).map((chunk) =>
+                        renderCollapsedTurnChunk(chunk, "collapsed-panel"),
+                      )}
+                    </div>
+                  </CollapsiblePanel>
+                  {/* The hairline closes "Worked for"; a resumed turn's line stands alone. */}
+                  {row.turnHeader.resumedBy?.length ? null : (
+                    <div className="h-px w-full bg-border" />
+                  )}
+                </Collapsible>
+              ) : showsHeaderWithoutWork ? (
                 <TurnHeaderLine
                   kind="settled"
                   header={row.turnHeader}
                   fontSize={chatTypographyStyle.fontSize}
-                  disclosure={{
-                    open: isCollapsedWorkExpanded,
-                    renderTrigger: (content) => (
-                      <CollapsibleTrigger
-                        // ChatView's click anchor preserves this trigger's screen position
-                        // while the disclosure height animates, so opening it should not tail-scroll.
-                        className="inline-flex min-w-0 items-center text-left transition-colors duration-200 hover:text-foreground"
-                      >
-                        {content}
-                      </CollapsibleTrigger>
-                    ),
-                  }}
                 />
-                <CollapsiblePanel>
-                  <div
-                    className={disclosureContentClassName(
-                      isCollapsedWorkExpanded,
-                      cn(WORK_ROW_STACK_CLASS_NAME, "mb-2.5"),
-                    )}
-                  >
-                    {chunkCollapsedTurnItems(collapsedTurnItems!).map((chunk) =>
-                      renderCollapsedTurnChunk(chunk, "collapsed-panel"),
-                    )}
-                  </div>
-                </CollapsiblePanel>
-                {/* The hairline closes "Worked for"; a resumed turn's line stands alone. */}
-                {row.turnHeader.resumedBy?.length ? null : (
-                  <div className="h-px w-full bg-border" />
-                )}
-              </Collapsible>
-            ) : showsHeaderWithoutWork ? (
-              <TurnHeaderLine
-                kind="settled"
-                header={row.turnHeader}
-                fontSize={chatTypographyStyle.fontSize}
-              />
-            ) : null}
-          </div>
-        )}
+              ) : null}
+            </div>
+          )}
       </>
     );
   };
@@ -1906,10 +1895,12 @@ export const MessagesTimeline = memo(function MessagesTimeline({
           if (groupedEntries.every((entry) => entry.subagentRun)) {
             return renderEntryRow(mergeSubagentRunEntries(groupedEntries));
           }
-          const isExpanded = expandedWorkGroupsState[groupId] ?? false;
-          const plannedRenderChunks = planWorkEntryRenderChunks(groupedEntries);
+          const isExpanded = true;
+          const plannedRenderChunks = planWorkEntryRenderChunks(groupedEntries, {
+            groupToolCalls: false,
+          });
           const cappedRenderPlan = capOpenWorkEntryRenderChunks(plannedRenderChunks, {
-            expanded: isExpanded,
+            expanded: true,
             maxVisibleEntries: MAX_VISIBLE_WORK_LOG_ENTRIES,
             keep: "last",
             // The capability-denied card carries the only affordance to unblock
@@ -1959,7 +1950,9 @@ export const MessagesTimeline = memo(function MessagesTimeline({
                     >
                       {isExpanded
                         ? t("workspace:timeline_showLess")
-                        : t("chat:showMore", { value0: cappedRenderPlan.hiddenEntryCount })}
+                        : t("chat:showMore", {
+                            value0: cappedRenderPlan.hiddenEntryCount,
+                          })}
                     </button>
                   </div>
                 )}
@@ -2108,7 +2101,6 @@ export const MessagesTimeline = memo(function MessagesTimeline({
           const renderedPullRequestContexts = displayedUserMessage.pullRequestContexts;
           const renderedBrowserAnnotations = displayedUserMessage.browserAnnotations;
           const userMessageText = displayedUserMessage.visibleText;
-          const messageWorkItems = hubWorkItemsByMessageId?.get(row.message.id);
           const userMessageExpanded = expandedUserMessagesById[row.message.id] ?? false;
           const showUserText = userMessageText.trim().length > 0 || terminalContexts.length > 0;
           const canRevertAgentWork = typeof row.revertTurnCount === "number";
@@ -2198,7 +2190,10 @@ export const MessagesTimeline = memo(function MessagesTimeline({
                         <UserMessagePastedTextCard
                           key={pasted.index}
                           text={pasted.text}
-                          metrics={{ lineCount: pasted.lineCount, charCount: pasted.charCount }}
+                          metrics={{
+                            lineCount: pasted.lineCount,
+                            charCount: pasted.charCount,
+                          }}
                         />
                       ))}
                     </div>
@@ -2275,7 +2270,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
                   ) : showUserText ? (
                     <div
                       className={cn(
-                        "w-max max-w-full min-w-0 self-end bg-[var(--app-user-message-background)]",
+                        "w-max max-w-[min(100%,28rem)] min-w-0 self-end bg-[var(--app-user-message-background)]",
                         USER_MESSAGE_BUBBLE_RADIUS_CLASS_NAME,
                         userMessageBubbleBorderClass,
                         USER_MESSAGE_BUBBLE_SHELL_CHROME_CLASS_NAME,
@@ -2359,9 +2354,6 @@ export const MessagesTimeline = memo(function MessagesTimeline({
                   )}
                 </div>
               </div>
-              {messageWorkItems?.length ? (
-                <HubWorkItemCards items={messageWorkItems} onOpenThread={onOpenThread} />
-              ) : null}
             </div>
           );
         })()}
@@ -2400,8 +2392,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
             const toolEntries = displayEntries.filter((entry) => entry.tone === "tool");
             const statusEntries = displayEntries.filter((entry) => entry.tone !== "tool");
             const toolGroupId = toolEntries.length > 0 ? workGroupId : null;
-            const toolExpanded =
-              toolGroupId !== null ? (expandedWorkGroupsState[toolGroupId] ?? false) : false;
+            const toolExpanded = true;
             const collapsibleToolCount = collapsibleHiddenRowCount(
               toolEntries.length,
               MAX_VISIBLE_INLINE_TOOL_ENTRIES,
@@ -2578,9 +2569,12 @@ export const MessagesTimeline = memo(function MessagesTimeline({
                 {...(turnSummary?.turnId ? { turnId: turnSummary.turnId } : {})}
               />
             );
-            const plannedRenderChunks = planWorkEntryRenderChunks(display.orderedRenderableEntries);
+            const plannedRenderChunks = planWorkEntryRenderChunks(
+              display.orderedRenderableEntries,
+              { groupToolCalls: false },
+            );
             const cappedRenderPlan = capOpenWorkEntryRenderChunks(plannedRenderChunks, {
-              expanded: display.toolExpanded,
+              expanded: true,
               maxVisibleEntries: MAX_VISIBLE_INLINE_TOOL_ENTRIES,
               keep: activeTurnInProgress ? "last" : "first",
               shouldCapEntry: (workEntry) => workEntry.tone === "tool",
@@ -2903,7 +2897,9 @@ export const MessagesTimeline = memo(function MessagesTimeline({
                             {totalAdditions + totalDeletions > 0 ? (
                               <div
                                 className="font-system-ui tabular-nums"
-                                style={{ fontSize: chatTypographyStyle.fontSize }}
+                                style={{
+                                  fontSize: chatTypographyStyle.fontSize,
+                                }}
                               >
                                 <DiffStatLabel
                                   additions={totalAdditions}
@@ -3242,7 +3238,6 @@ export const MessagesTimeline = memo(function MessagesTimeline({
   const timelineExtraData = useMemo(
     () => ({
       renderRowContent,
-      hubWorkItemsByMessageId,
       crossTaskOrigin,
       subagentThread,
       subagentDeliveredMessageIds,
@@ -3266,7 +3261,6 @@ export const MessagesTimeline = memo(function MessagesTimeline({
     }),
     [
       renderRowContent,
-      hubWorkItemsByMessageId,
       crossTaskOrigin,
       subagentThread,
       subagentDeliveredMessageIds,
@@ -4120,7 +4114,7 @@ const UserMessageEditForm = memo(function UserMessageEditForm(props: {
   return (
     <form
       className={cn(
-        "w-full bg-[var(--app-user-message-background)]",
+        "w-full max-w-[min(100%,28rem)] self-end bg-[var(--app-user-message-background)]",
         USER_MESSAGE_BUBBLE_RADIUS_CLASS_NAME,
         props.borderClassName,
         USER_MESSAGE_BUBBLE_SHELL_CHROME_CLASS_NAME,

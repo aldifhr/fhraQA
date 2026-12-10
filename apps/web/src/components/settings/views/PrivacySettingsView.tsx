@@ -10,7 +10,6 @@ import { DiagnosticsSettingsPanel } from "~/components/settings/DiagnosticsSetti
 import { SettingsRow, SettingsSection } from "~/components/settings/SettingsPanelPrimitives";
 import { Button } from "~/components/ui/button";
 import { useTranslation } from "~/i18n";
-import { useSettingsDialogStore } from "~/settingsDialogStore";
 
 function SafariAccessSection() {
   const { t } = useTranslation();
@@ -41,33 +40,10 @@ function SafariAccessSection() {
   );
 }
 
-function LocalDataSection() {
-  const { t } = useTranslation();
-  return (
-    <SettingsSection title="settings:privacyLocalDataTitle">
-      <SettingsRow
-        id="setting-privacy-local-data"
-        title="settings:privacyLocalDataRowTitle"
-        description="settings:privacyLocalDataRowDescription"
-        control={
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() => useSettingsDialogStore.getState().setSection("archived")}
-          >
-            {t("settings:privacyManageArchive")}
-          </Button>
-        }
-      />
-    </SettingsSection>
-  );
-}
-
 export function PrivacySettingsView() {
   return (
     <div className="space-y-6">
       <SafariAccessSection />
-      <LocalDataSection />
       <DiagnosticsSettingsPanel />
     </div>
   );

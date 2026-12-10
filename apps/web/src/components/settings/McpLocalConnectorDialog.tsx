@@ -18,7 +18,7 @@ import { ensureNativeApi } from "~/nativeApi";
 export function McpLocalConnectorDialog(props: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onUrl: (url: string) => void;
+  onUrl: (input: { url: string; name?: string | null }) => void;
   onConnected: (connector: McpConnector) => void;
 }) {
   const formId = useId();
@@ -71,7 +71,7 @@ export function McpLocalConnectorDialog(props: {
         setError("Use a loopback address for a local server.");
         return;
       }
-      props.onUrl(normalized.url);
+      props.onUrl({ url: normalized.url, name: name.trim() || null });
       return;
     }
     try {
@@ -119,13 +119,27 @@ export function McpLocalConnectorDialog(props: {
               </select>
             </label>
             {mode === "url" ? (
-              <Input
-                aria-label="Local MCP URL"
-                placeholder="http://127.0.0.1:29979/mcp"
-                value={url}
-                onChange={(event) => setUrl(event.target.value)}
-                required
-              />
+              <>
+                <label className="block">
+                  Name
+                  <Input
+                    value={name}
+                    onChange={(event) => setName(event.target.value)}
+                    maxLength={60}
+                    placeholder="Defaults to the server host"
+                  />
+                </label>
+                <label className="block">
+                  Local MCP URL
+                  <Input
+                    aria-label="Local MCP URL"
+                    placeholder="http://127.0.0.1:29979/mcp"
+                    value={url}
+                    onChange={(event) => setUrl(event.target.value)}
+                    required
+                  />
+                </label>
+              </>
             ) : (
               <>
                 <label className="block">

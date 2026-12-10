@@ -90,8 +90,11 @@ export const SIDEBAR_THREAD_ROW_BASE_CLASS_NAME = [
   SIDEBAR_ROW_FOCUS_CLASS_NAME,
 ].join(" ");
 
-/** Left padding of a Sidebar thread row (`pl-2` override, not the base's `pl-8`), where its provider glyph starts. */
+/** Left padding of a top-level Sidebar thread row (`pl-2` override, not the base's `pl-8`), where its provider glyph starts. */
 export const SIDEBAR_THREAD_ROW_PADDING_PX = 8;
+
+/** Left padding of a thread row nested under a project or hub, one indent step below the project name. */
+export const SIDEBAR_NESTED_THREAD_ROW_PADDING_PX = 48;
 
 /** Centres an absolutely placed control on a thread row's first line, at any row height. */
 export const SIDEBAR_THREAD_ROW_FIRST_LINE_CENTER_CLASS_NAME =

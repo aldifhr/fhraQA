@@ -14,28 +14,30 @@ import { Route as ChatIndexRouteImport } from './routes/_chat.index'
 import { Route as ChatAppThemesRouteImport } from './routes/_chat.app-themes'
 import { Route as ChatAppsRouteImport } from './routes/_chat.apps'
 import { Route as ChatAutomationsRouteImport } from './routes/_chat.automations'
+import { Route as ChatDiagramStudioRouteImport } from './routes/_chat.diagram-studio'
+import { Route as ChatExcalidrawRouteImport } from './routes/_chat.excalidraw'
+import { Route as ChatFindingsRouteImport } from './routes/_chat.findings'
 import { Route as ChatInboxRouteImport } from './routes/_chat.inbox'
+import { Route as ChatInfiniteCanvasRouteImport } from './routes/_chat.infinite-canvas'
+import { Route as ChatKnowledgeGraphRouteImport } from './routes/_chat.knowledge-graph'
 import { Route as ChatMonitorRouteImport } from './routes/_chat.monitor'
 import { Route as ChatNotesRouteImport } from './routes/_chat.notes'
 import { Route as ChatPluginsRouteImport } from './routes/_chat.plugins'
 import { Route as ChatPullRequestsRouteImport } from './routes/_chat.pull-requests'
 import { Route as ChatRemoteRouteImport } from './routes/_chat.remote'
+import { Route as ChatSchedulesRouteImport } from './routes/_chat.schedules'
 import { Route as ChatSettingsRouteImport } from './routes/_chat.settings'
 import { Route as ChatSkillsRouteImport } from './routes/_chat.skills'
+import { Route as ChatWorkflowBuilderRouteImport } from './routes/_chat.workflow-builder'
 import { Route as ChatAutomationsIndexRouteImport } from './routes/_chat.automations.index'
 import { Route as ChatAutomationsAutomationIdRouteImport } from './routes/_chat.automations.$automationId'
 import { Route as ChatCanvasIndexRouteImport } from './routes/_chat.canvas.index'
 import { Route as ChatCanvasWorkIdRouteImport } from './routes/_chat.canvas.$workId'
 import { Route as ChatChatChatIdRouteImport } from './routes/_chat.chat.$chatId'
-import { Route as ChatGroupsIndexRouteImport } from './routes/_chat.groups.index'
-import { Route as ChatHubHubIdRouteImport } from './routes/_chat.hub.$hubId'
-import { Route as ChatHubsIndexRouteImport } from './routes/_chat.hubs.index'
-import { Route as ChatHubsHubsProjectIdRouteImport } from './routes/_chat.hubs.$hubsProjectId'
 import { Route as ChatKanbanIndexRouteImport } from './routes/_chat.kanban.index'
 import { Route as ChatKanbanProjectIdRouteImport } from './routes/_chat.kanban.$projectId'
 import { Route as ChatProjectProjectIdRouteImport } from './routes/_chat.project.$projectId'
 import { Route as ChatPullRequestsIndexRouteImport } from './routes/_chat.pull-requests.index'
-import { Route as ChatStudioIndexRouteImport } from './routes/_chat.studio.index'
 import { Route as ChatTasksIndexRouteImport } from './routes/_chat.tasks.index'
 import { Route as ChatThreadsThreadIdRouteImport } from './routes/_chat.threads.$threadId'
 import { Route as ChatWhiteboardsIndexRouteImport } from './routes/_chat.whiteboards.index'
@@ -67,9 +69,34 @@ const ChatAutomationsRoute = ChatAutomationsRouteImport.update({
   path: '/automations',
   getParentRoute: () => ChatRoute,
 } as any)
+const ChatDiagramStudioRoute = ChatDiagramStudioRouteImport.update({
+  id: '/diagram-studio',
+  path: '/diagram-studio',
+  getParentRoute: () => ChatRoute,
+} as any)
+const ChatExcalidrawRoute = ChatExcalidrawRouteImport.update({
+  id: '/excalidraw',
+  path: '/excalidraw',
+  getParentRoute: () => ChatRoute,
+} as any)
+const ChatFindingsRoute = ChatFindingsRouteImport.update({
+  id: '/findings',
+  path: '/findings',
+  getParentRoute: () => ChatRoute,
+} as any)
 const ChatInboxRoute = ChatInboxRouteImport.update({
   id: '/inbox',
   path: '/inbox',
+  getParentRoute: () => ChatRoute,
+} as any)
+const ChatInfiniteCanvasRoute = ChatInfiniteCanvasRouteImport.update({
+  id: '/infinite-canvas',
+  path: '/infinite-canvas',
+  getParentRoute: () => ChatRoute,
+} as any)
+const ChatKnowledgeGraphRoute = ChatKnowledgeGraphRouteImport.update({
+  id: '/knowledge-graph',
+  path: '/knowledge-graph',
   getParentRoute: () => ChatRoute,
 } as any)
 const ChatMonitorRoute = ChatMonitorRouteImport.update({
@@ -97,6 +124,11 @@ const ChatRemoteRoute = ChatRemoteRouteImport.update({
   path: '/remote',
   getParentRoute: () => ChatRoute,
 } as any)
+const ChatSchedulesRoute = ChatSchedulesRouteImport.update({
+  id: '/schedules',
+  path: '/schedules',
+  getParentRoute: () => ChatRoute,
+} as any)
 const ChatSettingsRoute = ChatSettingsRouteImport.update({
   id: '/settings',
   path: '/settings',
@@ -105,6 +137,11 @@ const ChatSettingsRoute = ChatSettingsRouteImport.update({
 const ChatSkillsRoute = ChatSkillsRouteImport.update({
   id: '/skills',
   path: '/skills',
+  getParentRoute: () => ChatRoute,
+} as any)
+const ChatWorkflowBuilderRoute = ChatWorkflowBuilderRouteImport.update({
+  id: '/workflow-builder',
+  path: '/workflow-builder',
   getParentRoute: () => ChatRoute,
 } as any)
 const ChatAutomationsIndexRoute = ChatAutomationsIndexRouteImport.update({
@@ -133,26 +170,6 @@ const ChatChatChatIdRoute = ChatChatChatIdRouteImport.update({
   path: '/chat/$chatId',
   getParentRoute: () => ChatRoute,
 } as any)
-const ChatGroupsIndexRoute = ChatGroupsIndexRouteImport.update({
-  id: '/groups/',
-  path: '/groups/',
-  getParentRoute: () => ChatRoute,
-} as any)
-const ChatHubHubIdRoute = ChatHubHubIdRouteImport.update({
-  id: '/hub/$hubId',
-  path: '/hub/$hubId',
-  getParentRoute: () => ChatRoute,
-} as any)
-const ChatHubsIndexRoute = ChatHubsIndexRouteImport.update({
-  id: '/hubs/',
-  path: '/hubs/',
-  getParentRoute: () => ChatRoute,
-} as any)
-const ChatHubsHubsProjectIdRoute = ChatHubsHubsProjectIdRouteImport.update({
-  id: '/hubs/$hubsProjectId',
-  path: '/hubs/$hubsProjectId',
-  getParentRoute: () => ChatRoute,
-} as any)
 const ChatKanbanIndexRoute = ChatKanbanIndexRouteImport.update({
   id: '/kanban/',
   path: '/kanban/',
@@ -172,11 +189,6 @@ const ChatPullRequestsIndexRoute = ChatPullRequestsIndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => ChatPullRequestsRoute,
-} as any)
-const ChatStudioIndexRoute = ChatStudioIndexRouteImport.update({
-  id: '/studio/',
-  path: '/studio/',
-  getParentRoute: () => ChatRoute,
 } as any)
 const ChatTasksIndexRoute = ChatTasksIndexRouteImport.update({
   id: '/tasks/',
@@ -216,30 +228,32 @@ export interface FileRoutesByFullPath {
   '/app-themes': typeof ChatAppThemesRoute
   '/apps': typeof ChatAppsRoute
   '/automations': typeof ChatAutomationsRouteWithChildren
+  '/diagram-studio': typeof ChatDiagramStudioRoute
+  '/excalidraw': typeof ChatExcalidrawRoute
+  '/findings': typeof ChatFindingsRoute
   '/inbox': typeof ChatInboxRoute
+  '/infinite-canvas': typeof ChatInfiniteCanvasRoute
+  '/knowledge-graph': typeof ChatKnowledgeGraphRoute
   '/monitor': typeof ChatMonitorRoute
   '/notes': typeof ChatNotesRoute
   '/plugins': typeof ChatPluginsRoute
   '/pull-requests': typeof ChatPullRequestsRouteWithChildren
   '/remote': typeof ChatRemoteRoute
+  '/schedules': typeof ChatSchedulesRoute
   '/settings': typeof ChatSettingsRoute
   '/skills': typeof ChatSkillsRoute
+  '/workflow-builder': typeof ChatWorkflowBuilderRoute
   '/automations/$automationId': typeof ChatAutomationsAutomationIdRoute
   '/canvas/$workId': typeof ChatCanvasWorkIdRoute
   '/chat/$chatId': typeof ChatChatChatIdRoute
-  '/hub/$hubId': typeof ChatHubHubIdRoute
-  '/hubs/$hubsProjectId': typeof ChatHubsHubsProjectIdRoute
   '/kanban/$projectId': typeof ChatKanbanProjectIdRoute
   '/project/$projectId': typeof ChatProjectProjectIdRouteWithChildren
   '/threads/$threadId': typeof ChatThreadsThreadIdRoute
   '/whiteboards/$boardId': typeof ChatWhiteboardsBoardIdRoute
   '/automations/': typeof ChatAutomationsIndexRoute
   '/canvas/': typeof ChatCanvasIndexRoute
-  '/groups/': typeof ChatGroupsIndexRoute
-  '/hubs/': typeof ChatHubsIndexRoute
   '/kanban/': typeof ChatKanbanIndexRoute
   '/pull-requests/': typeof ChatPullRequestsIndexRoute
-  '/studio/': typeof ChatStudioIndexRoute
   '/tasks/': typeof ChatTasksIndexRoute
   '/whiteboards/': typeof ChatWhiteboardsIndexRoute
   '/project/$projectId/': typeof ChatProjectProjectIdIndexRoute
@@ -248,29 +262,31 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/app-themes': typeof ChatAppThemesRoute
   '/apps': typeof ChatAppsRoute
+  '/diagram-studio': typeof ChatDiagramStudioRoute
+  '/excalidraw': typeof ChatExcalidrawRoute
+  '/findings': typeof ChatFindingsRoute
   '/inbox': typeof ChatInboxRoute
+  '/infinite-canvas': typeof ChatInfiniteCanvasRoute
+  '/knowledge-graph': typeof ChatKnowledgeGraphRoute
   '/monitor': typeof ChatMonitorRoute
   '/notes': typeof ChatNotesRoute
   '/plugins': typeof ChatPluginsRoute
   '/remote': typeof ChatRemoteRoute
+  '/schedules': typeof ChatSchedulesRoute
   '/settings': typeof ChatSettingsRoute
   '/skills': typeof ChatSkillsRoute
+  '/workflow-builder': typeof ChatWorkflowBuilderRoute
   '/': typeof ChatIndexRoute
   '/automations/$automationId': typeof ChatAutomationsAutomationIdRoute
   '/canvas/$workId': typeof ChatCanvasWorkIdRoute
   '/chat/$chatId': typeof ChatChatChatIdRoute
-  '/hub/$hubId': typeof ChatHubHubIdRoute
-  '/hubs/$hubsProjectId': typeof ChatHubsHubsProjectIdRoute
   '/kanban/$projectId': typeof ChatKanbanProjectIdRoute
   '/threads/$threadId': typeof ChatThreadsThreadIdRoute
   '/whiteboards/$boardId': typeof ChatWhiteboardsBoardIdRoute
   '/automations': typeof ChatAutomationsIndexRoute
   '/canvas': typeof ChatCanvasIndexRoute
-  '/groups': typeof ChatGroupsIndexRoute
-  '/hubs': typeof ChatHubsIndexRoute
   '/kanban': typeof ChatKanbanIndexRoute
   '/pull-requests': typeof ChatPullRequestsIndexRoute
-  '/studio': typeof ChatStudioIndexRoute
   '/tasks': typeof ChatTasksIndexRoute
   '/whiteboards': typeof ChatWhiteboardsIndexRoute
   '/project/$projectId': typeof ChatProjectProjectIdIndexRoute
@@ -282,31 +298,33 @@ export interface FileRoutesById {
   '/_chat/app-themes': typeof ChatAppThemesRoute
   '/_chat/apps': typeof ChatAppsRoute
   '/_chat/automations': typeof ChatAutomationsRouteWithChildren
+  '/_chat/diagram-studio': typeof ChatDiagramStudioRoute
+  '/_chat/excalidraw': typeof ChatExcalidrawRoute
+  '/_chat/findings': typeof ChatFindingsRoute
   '/_chat/inbox': typeof ChatInboxRoute
+  '/_chat/infinite-canvas': typeof ChatInfiniteCanvasRoute
+  '/_chat/knowledge-graph': typeof ChatKnowledgeGraphRoute
   '/_chat/monitor': typeof ChatMonitorRoute
   '/_chat/notes': typeof ChatNotesRoute
   '/_chat/plugins': typeof ChatPluginsRoute
   '/_chat/pull-requests': typeof ChatPullRequestsRouteWithChildren
   '/_chat/remote': typeof ChatRemoteRoute
+  '/_chat/schedules': typeof ChatSchedulesRoute
   '/_chat/settings': typeof ChatSettingsRoute
   '/_chat/skills': typeof ChatSkillsRoute
+  '/_chat/workflow-builder': typeof ChatWorkflowBuilderRoute
   '/_chat/': typeof ChatIndexRoute
   '/_chat/automations/$automationId': typeof ChatAutomationsAutomationIdRoute
   '/_chat/canvas/$workId': typeof ChatCanvasWorkIdRoute
   '/_chat/chat/$chatId': typeof ChatChatChatIdRoute
-  '/_chat/hub/$hubId': typeof ChatHubHubIdRoute
-  '/_chat/hubs/$hubsProjectId': typeof ChatHubsHubsProjectIdRoute
   '/_chat/kanban/$projectId': typeof ChatKanbanProjectIdRoute
   '/_chat/project/$projectId': typeof ChatProjectProjectIdRouteWithChildren
   '/_chat/threads/$threadId': typeof ChatThreadsThreadIdRoute
   '/_chat/whiteboards/$boardId': typeof ChatWhiteboardsBoardIdRoute
   '/_chat/automations/': typeof ChatAutomationsIndexRoute
   '/_chat/canvas/': typeof ChatCanvasIndexRoute
-  '/_chat/groups/': typeof ChatGroupsIndexRoute
-  '/_chat/hubs/': typeof ChatHubsIndexRoute
   '/_chat/kanban/': typeof ChatKanbanIndexRoute
   '/_chat/pull-requests/': typeof ChatPullRequestsIndexRoute
-  '/_chat/studio/': typeof ChatStudioIndexRoute
   '/_chat/tasks/': typeof ChatTasksIndexRoute
   '/_chat/whiteboards/': typeof ChatWhiteboardsIndexRoute
   '/_chat/project/$projectId/': typeof ChatProjectProjectIdIndexRoute
@@ -319,30 +337,32 @@ export interface FileRouteTypes {
     | '/app-themes'
     | '/apps'
     | '/automations'
+    | '/diagram-studio'
+    | '/excalidraw'
+    | '/findings'
     | '/inbox'
+    | '/infinite-canvas'
+    | '/knowledge-graph'
     | '/monitor'
     | '/notes'
     | '/plugins'
     | '/pull-requests'
     | '/remote'
+    | '/schedules'
     | '/settings'
     | '/skills'
+    | '/workflow-builder'
     | '/automations/$automationId'
     | '/canvas/$workId'
     | '/chat/$chatId'
-    | '/hub/$hubId'
-    | '/hubs/$hubsProjectId'
     | '/kanban/$projectId'
     | '/project/$projectId'
     | '/threads/$threadId'
     | '/whiteboards/$boardId'
     | '/automations/'
     | '/canvas/'
-    | '/groups/'
-    | '/hubs/'
     | '/kanban/'
     | '/pull-requests/'
-    | '/studio/'
     | '/tasks/'
     | '/whiteboards/'
     | '/project/$projectId/'
@@ -351,29 +371,31 @@ export interface FileRouteTypes {
   to:
     | '/app-themes'
     | '/apps'
+    | '/diagram-studio'
+    | '/excalidraw'
+    | '/findings'
     | '/inbox'
+    | '/infinite-canvas'
+    | '/knowledge-graph'
     | '/monitor'
     | '/notes'
     | '/plugins'
     | '/remote'
+    | '/schedules'
     | '/settings'
     | '/skills'
+    | '/workflow-builder'
     | '/'
     | '/automations/$automationId'
     | '/canvas/$workId'
     | '/chat/$chatId'
-    | '/hub/$hubId'
-    | '/hubs/$hubsProjectId'
     | '/kanban/$projectId'
     | '/threads/$threadId'
     | '/whiteboards/$boardId'
     | '/automations'
     | '/canvas'
-    | '/groups'
-    | '/hubs'
     | '/kanban'
     | '/pull-requests'
-    | '/studio'
     | '/tasks'
     | '/whiteboards'
     | '/project/$projectId'
@@ -384,31 +406,33 @@ export interface FileRouteTypes {
     | '/_chat/app-themes'
     | '/_chat/apps'
     | '/_chat/automations'
+    | '/_chat/diagram-studio'
+    | '/_chat/excalidraw'
+    | '/_chat/findings'
     | '/_chat/inbox'
+    | '/_chat/infinite-canvas'
+    | '/_chat/knowledge-graph'
     | '/_chat/monitor'
     | '/_chat/notes'
     | '/_chat/plugins'
     | '/_chat/pull-requests'
     | '/_chat/remote'
+    | '/_chat/schedules'
     | '/_chat/settings'
     | '/_chat/skills'
+    | '/_chat/workflow-builder'
     | '/_chat/'
     | '/_chat/automations/$automationId'
     | '/_chat/canvas/$workId'
     | '/_chat/chat/$chatId'
-    | '/_chat/hub/$hubId'
-    | '/_chat/hubs/$hubsProjectId'
     | '/_chat/kanban/$projectId'
     | '/_chat/project/$projectId'
     | '/_chat/threads/$threadId'
     | '/_chat/whiteboards/$boardId'
     | '/_chat/automations/'
     | '/_chat/canvas/'
-    | '/_chat/groups/'
-    | '/_chat/hubs/'
     | '/_chat/kanban/'
     | '/_chat/pull-requests/'
-    | '/_chat/studio/'
     | '/_chat/tasks/'
     | '/_chat/whiteboards/'
     | '/_chat/project/$projectId/'
@@ -456,11 +480,46 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ChatAutomationsRouteImport
       parentRoute: typeof ChatRoute
     }
+    '/_chat/diagram-studio': {
+      id: '/_chat/diagram-studio'
+      path: '/diagram-studio'
+      fullPath: '/diagram-studio'
+      preLoaderRoute: typeof ChatDiagramStudioRouteImport
+      parentRoute: typeof ChatRoute
+    }
+    '/_chat/excalidraw': {
+      id: '/_chat/excalidraw'
+      path: '/excalidraw'
+      fullPath: '/excalidraw'
+      preLoaderRoute: typeof ChatExcalidrawRouteImport
+      parentRoute: typeof ChatRoute
+    }
+    '/_chat/findings': {
+      id: '/_chat/findings'
+      path: '/findings'
+      fullPath: '/findings'
+      preLoaderRoute: typeof ChatFindingsRouteImport
+      parentRoute: typeof ChatRoute
+    }
     '/_chat/inbox': {
       id: '/_chat/inbox'
       path: '/inbox'
       fullPath: '/inbox'
       preLoaderRoute: typeof ChatInboxRouteImport
+      parentRoute: typeof ChatRoute
+    }
+    '/_chat/infinite-canvas': {
+      id: '/_chat/infinite-canvas'
+      path: '/infinite-canvas'
+      fullPath: '/infinite-canvas'
+      preLoaderRoute: typeof ChatInfiniteCanvasRouteImport
+      parentRoute: typeof ChatRoute
+    }
+    '/_chat/knowledge-graph': {
+      id: '/_chat/knowledge-graph'
+      path: '/knowledge-graph'
+      fullPath: '/knowledge-graph'
+      preLoaderRoute: typeof ChatKnowledgeGraphRouteImport
       parentRoute: typeof ChatRoute
     }
     '/_chat/monitor': {
@@ -498,6 +557,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ChatRemoteRouteImport
       parentRoute: typeof ChatRoute
     }
+    '/_chat/schedules': {
+      id: '/_chat/schedules'
+      path: '/schedules'
+      fullPath: '/schedules'
+      preLoaderRoute: typeof ChatSchedulesRouteImport
+      parentRoute: typeof ChatRoute
+    }
     '/_chat/settings': {
       id: '/_chat/settings'
       path: '/settings'
@@ -510,6 +576,13 @@ declare module '@tanstack/react-router' {
       path: '/skills'
       fullPath: '/skills'
       preLoaderRoute: typeof ChatSkillsRouteImport
+      parentRoute: typeof ChatRoute
+    }
+    '/_chat/workflow-builder': {
+      id: '/_chat/workflow-builder'
+      path: '/workflow-builder'
+      fullPath: '/workflow-builder'
+      preLoaderRoute: typeof ChatWorkflowBuilderRouteImport
       parentRoute: typeof ChatRoute
     }
     '/_chat/automations/': {
@@ -547,34 +620,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ChatChatChatIdRouteImport
       parentRoute: typeof ChatRoute
     }
-    '/_chat/groups/': {
-      id: '/_chat/groups/'
-      path: '/groups'
-      fullPath: '/groups/'
-      preLoaderRoute: typeof ChatGroupsIndexRouteImport
-      parentRoute: typeof ChatRoute
-    }
-    '/_chat/hub/$hubId': {
-      id: '/_chat/hub/$hubId'
-      path: '/hub/$hubId'
-      fullPath: '/hub/$hubId'
-      preLoaderRoute: typeof ChatHubHubIdRouteImport
-      parentRoute: typeof ChatRoute
-    }
-    '/_chat/hubs/': {
-      id: '/_chat/hubs/'
-      path: '/hubs'
-      fullPath: '/hubs/'
-      preLoaderRoute: typeof ChatHubsIndexRouteImport
-      parentRoute: typeof ChatRoute
-    }
-    '/_chat/hubs/$hubsProjectId': {
-      id: '/_chat/hubs/$hubsProjectId'
-      path: '/hubs/$hubsProjectId'
-      fullPath: '/hubs/$hubsProjectId'
-      preLoaderRoute: typeof ChatHubsHubsProjectIdRouteImport
-      parentRoute: typeof ChatRoute
-    }
     '/_chat/kanban/': {
       id: '/_chat/kanban/'
       path: '/kanban'
@@ -602,13 +647,6 @@ declare module '@tanstack/react-router' {
       fullPath: '/pull-requests/'
       preLoaderRoute: typeof ChatPullRequestsIndexRouteImport
       parentRoute: typeof ChatPullRequestsRoute
-    }
-    '/_chat/studio/': {
-      id: '/_chat/studio/'
-      path: '/studio'
-      fullPath: '/studio/'
-      preLoaderRoute: typeof ChatStudioIndexRouteImport
-      parentRoute: typeof ChatRoute
     }
     '/_chat/tasks/': {
       id: '/_chat/tasks/'
@@ -698,28 +736,30 @@ interface ChatRouteChildren {
   ChatAppThemesRoute: typeof ChatAppThemesRoute
   ChatAppsRoute: typeof ChatAppsRoute
   ChatAutomationsRoute: typeof ChatAutomationsRouteWithChildren
+  ChatDiagramStudioRoute: typeof ChatDiagramStudioRoute
+  ChatExcalidrawRoute: typeof ChatExcalidrawRoute
+  ChatFindingsRoute: typeof ChatFindingsRoute
   ChatInboxRoute: typeof ChatInboxRoute
+  ChatInfiniteCanvasRoute: typeof ChatInfiniteCanvasRoute
+  ChatKnowledgeGraphRoute: typeof ChatKnowledgeGraphRoute
   ChatMonitorRoute: typeof ChatMonitorRoute
   ChatNotesRoute: typeof ChatNotesRoute
   ChatPluginsRoute: typeof ChatPluginsRoute
   ChatPullRequestsRoute: typeof ChatPullRequestsRouteWithChildren
   ChatRemoteRoute: typeof ChatRemoteRoute
+  ChatSchedulesRoute: typeof ChatSchedulesRoute
   ChatSettingsRoute: typeof ChatSettingsRoute
   ChatSkillsRoute: typeof ChatSkillsRoute
+  ChatWorkflowBuilderRoute: typeof ChatWorkflowBuilderRoute
   ChatIndexRoute: typeof ChatIndexRoute
   ChatCanvasWorkIdRoute: typeof ChatCanvasWorkIdRoute
   ChatChatChatIdRoute: typeof ChatChatChatIdRoute
-  ChatHubHubIdRoute: typeof ChatHubHubIdRoute
-  ChatHubsHubsProjectIdRoute: typeof ChatHubsHubsProjectIdRoute
   ChatKanbanProjectIdRoute: typeof ChatKanbanProjectIdRoute
   ChatProjectProjectIdRoute: typeof ChatProjectProjectIdRouteWithChildren
   ChatThreadsThreadIdRoute: typeof ChatThreadsThreadIdRoute
   ChatWhiteboardsBoardIdRoute: typeof ChatWhiteboardsBoardIdRoute
   ChatCanvasIndexRoute: typeof ChatCanvasIndexRoute
-  ChatGroupsIndexRoute: typeof ChatGroupsIndexRoute
-  ChatHubsIndexRoute: typeof ChatHubsIndexRoute
   ChatKanbanIndexRoute: typeof ChatKanbanIndexRoute
-  ChatStudioIndexRoute: typeof ChatStudioIndexRoute
   ChatTasksIndexRoute: typeof ChatTasksIndexRoute
   ChatWhiteboardsIndexRoute: typeof ChatWhiteboardsIndexRoute
 }
@@ -728,28 +768,30 @@ const ChatRouteChildren: ChatRouteChildren = {
   ChatAppThemesRoute: ChatAppThemesRoute,
   ChatAppsRoute: ChatAppsRoute,
   ChatAutomationsRoute: ChatAutomationsRouteWithChildren,
+  ChatDiagramStudioRoute: ChatDiagramStudioRoute,
+  ChatExcalidrawRoute: ChatExcalidrawRoute,
+  ChatFindingsRoute: ChatFindingsRoute,
   ChatInboxRoute: ChatInboxRoute,
+  ChatInfiniteCanvasRoute: ChatInfiniteCanvasRoute,
+  ChatKnowledgeGraphRoute: ChatKnowledgeGraphRoute,
   ChatMonitorRoute: ChatMonitorRoute,
   ChatNotesRoute: ChatNotesRoute,
   ChatPluginsRoute: ChatPluginsRoute,
   ChatPullRequestsRoute: ChatPullRequestsRouteWithChildren,
   ChatRemoteRoute: ChatRemoteRoute,
+  ChatSchedulesRoute: ChatSchedulesRoute,
   ChatSettingsRoute: ChatSettingsRoute,
   ChatSkillsRoute: ChatSkillsRoute,
+  ChatWorkflowBuilderRoute: ChatWorkflowBuilderRoute,
   ChatIndexRoute: ChatIndexRoute,
   ChatCanvasWorkIdRoute: ChatCanvasWorkIdRoute,
   ChatChatChatIdRoute: ChatChatChatIdRoute,
-  ChatHubHubIdRoute: ChatHubHubIdRoute,
-  ChatHubsHubsProjectIdRoute: ChatHubsHubsProjectIdRoute,
   ChatKanbanProjectIdRoute: ChatKanbanProjectIdRoute,
   ChatProjectProjectIdRoute: ChatProjectProjectIdRouteWithChildren,
   ChatThreadsThreadIdRoute: ChatThreadsThreadIdRoute,
   ChatWhiteboardsBoardIdRoute: ChatWhiteboardsBoardIdRoute,
   ChatCanvasIndexRoute: ChatCanvasIndexRoute,
-  ChatGroupsIndexRoute: ChatGroupsIndexRoute,
-  ChatHubsIndexRoute: ChatHubsIndexRoute,
   ChatKanbanIndexRoute: ChatKanbanIndexRoute,
-  ChatStudioIndexRoute: ChatStudioIndexRoute,
   ChatTasksIndexRoute: ChatTasksIndexRoute,
   ChatWhiteboardsIndexRoute: ChatWhiteboardsIndexRoute,
 }

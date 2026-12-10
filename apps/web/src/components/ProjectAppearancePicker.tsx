@@ -1,8 +1,9 @@
 // FILE: ProjectAppearancePicker.tsx
-// Purpose: Popover body for choosing a project's emoji, or its icon and color.
+// Purpose: Popover body for choosing a project's look: a gradient with its initial, an
+//          uploaded logo, an emoji, or an icon and color.
 // Layer: UI component
-// Exports: ProjectAppearancePicker
-// Depends on: projectAppearance (icon set, palette) and projectEmoji (bundled emoji).
+// Exports: ProjectAppearancePicker, ProjectGradientSwatches, ProjectLogoUploadButton
+// Depends on: projectAppearance (icon set, palette, gradients) and projectEmoji (bundled emoji).
 
 import { useId, useMemo, useState, type KeyboardEvent, type RefObject } from "react";
 
@@ -11,23 +12,28 @@ import {
   DEFAULT_PROJECT_ICON,
   PROJECT_COLOR_LABEL_KEYS,
   PROJECT_COLORS,
+  PROJECT_GRADIENT_LABEL_KEYS,
+  PROJECT_GRADIENTS,
   PROJECT_ICON_OPTIONS,
   firstEmoji,
   projectColorValue,
+  projectGradientValue,
   type ProjectAppearance,
   type ProjectColor,
 } from "~/lib/projectAppearance";
 import { matchesKeywordQuery } from "~/lib/keywordQuery";
 import { PROJECT_EMOJI_OPTIONS } from "~/lib/projectEmoji";
 import { handleRadioGridKeyDown } from "~/lib/radioGridKeyboard";
+import { readProjectLogoFile } from "~/lib/projectLogoImage";
 import { cn } from "~/lib/utils";
-import { FolderIcon } from "~/lib/icons";
+import { ArrowUpCircleIcon, FolderIcon } from "~/lib/icons";
 import { ProjectEmojiGlyph } from "./ProjectSidebarIcon";
+import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 import { toggleVariants } from "./ui/toggle";
 import { useTranslation } from "~/i18n";
 
-const PICKER_TABS = ["emoji", "icons"] as const;
+const PICKER_TABS = ["emoji", "icons", "colors"] as const;
 type PickerTab = (typeof PICKER_TABS)[number];
 
 const GRID_COLUMNS = 8;
@@ -36,6 +42,102 @@ const GRID_COLUMNS = 8;
 const CELL_CLASS_NAME =
   "flex aspect-square cursor-pointer items-center justify-center rounded-xl outline-hidden transition-colors hover:bg-foreground/6 focus-visible:ring-2 focus-visible:ring-ring/50";
 const SELECTED_CELL_CLASS_NAME = "bg-foreground/9 hover:bg-foreground/9";
+
+/** The gradient logo choices, shared by the picker popover and the Create project dialog. */
+export function ProjectGradientSwatches({
+  value,
+  onSelect,
+  disabled = false,
+  className,
+}: {
+  value: ProjectAppearance | null;
+  onSelect: (appearance: ProjectAppearance) => void;
+  disabled?: boolean;
+  className?: string;
+}) {
+  const { t } = useTranslation();
+  const selected = value?.kind === "gradient" ? value.gradient : null;
+  return (
+    <div
+      role="radiogroup"
+      aria-label={t("workspace:projectLogoColors")}
+      onKeyDown={(event) => handleRadioGridKeyDown(event, "[data-project-gradient]")}
+      className={cn("flex flex-wrap items-center gap-1.5", className)}
+    >
+      {PROJECT_GRADIENTS.map((gradient, index) => {
+        const isSelected = selected === gradient;
+        return (
+          <button
+            key={gradient}
+            type="button"
+            role="radio"
+            data-project-gradient
+            aria-checked={isSelected}
+            aria-label={t(PROJECT_GRADIENT_LABEL_KEYS[gradient])}
+            title={t(PROJECT_GRADIENT_LABEL_KEYS[gradient])}
+            disabled={disabled}
+            tabIndex={isSelected || (selected === null && index === 0) ? 0 : -1}
+            onClick={() => onSelect({ kind: "gradient", gradient })}
+            className={cn(
+              "size-7 shrink-0 cursor-pointer rounded-lg ring-2 ring-transparent outline-hidden transition-shadow hover:ring-foreground/15 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50",
+              isSelected && "ring-foreground/40 hover:ring-foreground/40",
+            )}
+            style={{ backgroundImage: projectGradientValue(gradient) }}
+          />
+        );
+      })}
+    </div>
+  );
+}
+
+/** Opens the file picker and reports the downscaled image as an appearance. */
+export function ProjectLogoUploadButton({
+  onUploaded,
+  onError,
+  disabled = false,
+}: {
+  onUploaded: (appearance: ProjectAppearance) => void;
+  onError: (message: string) => void;
+  disabled?: boolean;
+}) {
+  const { t } = useTranslation();
+  const inputId = useId();
+  const [reading, setReading] = useState(false);
+  const isDisabled = disabled || reading;
+  return (
+    <>
+      <input
+        id={inputId}
+        type="file"
+        accept="image/png,image/jpeg,image/gif,image/webp"
+        className="sr-only"
+        disabled={isDisabled}
+        onChange={(event) => {
+          const file = event.target.files?.[0];
+          event.target.value = "";
+          if (!file) return;
+          setReading(true);
+          void readProjectLogoFile(file)
+            .then((dataUrl) => onUploaded({ kind: "image", dataUrl }))
+            .catch((error: unknown) =>
+              onError(error instanceof Error ? error.message : String(error)),
+            )
+            .finally(() => setReading(false));
+        }}
+      />
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        disabled={isDisabled}
+        onClick={() => document.getElementById(inputId)?.click()}
+      >
+        <ArrowUpCircleIcon className="size-3.5" />
+        {t("workspace:projectLogoUpload")}
+      </Button>
+    </>
+  );
+}
 
 export function ProjectAppearancePicker({
   value,
@@ -52,8 +154,15 @@ export function ProjectAppearancePicker({
 }) {
   const { t } = useTranslation();
 
-  const [tab, setTab] = useState<PickerTab>(value?.kind === "emoji" ? "emoji" : "icons");
+  const [tab, setTab] = useState<PickerTab>(
+    value?.kind === "gradient" || value?.kind === "image"
+      ? "colors"
+      : value?.kind === "emoji"
+        ? "emoji"
+        : "icons",
+  );
   const [query, setQuery] = useState("");
+  const [uploadError, setUploadError] = useState<string | null>(null);
   // The palette tints the icon grid as a preview. It only lands on the project once an icon
   // is the choice, so trying a color while an emoji is set does not replace the emoji.
   const [color, setColor] = useState<ProjectColor | null>(
@@ -159,7 +268,11 @@ export function ProjectAppearancePicker({
                 !active && "text-muted-foreground hover:text-foreground",
               )}
             >
-              {option === "emoji" ? t("workspace:emoji") : t("workspace:icons")}
+              {option === "emoji"
+                ? t("workspace:emoji")
+                : option === "icons"
+                  ? t("workspace:icons")
+                  : t("workspace:colors")}
             </button>
           );
         })}
@@ -171,14 +284,16 @@ export function ProjectAppearancePicker({
         aria-labelledby={`${fieldId}-${tab}-tab`}
         className="flex flex-col gap-3"
       >
-        <Input
-          ref={searchInputRef}
-          type="search"
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          placeholder={tab === "emoji" ? t("workspace:searchEmoji") : t("workspace:searchIcons")}
-          aria-label={tab === "emoji" ? t("workspace:searchEmoji") : t("workspace:searchIcons")}
-        />
+        {tab === "colors" ? null : (
+          <Input
+            ref={searchInputRef}
+            type="search"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder={tab === "emoji" ? t("workspace:searchEmoji") : t("workspace:searchIcons")}
+            aria-label={tab === "emoji" ? t("workspace:searchEmoji") : t("workspace:searchIcons")}
+          />
+        )}
 
         {tab === "icons" ? (
           <div
@@ -218,96 +333,115 @@ export function ProjectAppearancePicker({
           </div>
         ) : null}
 
+        {tab === "colors" ? (
+          <div className="flex flex-col gap-2.5">
+            <ProjectGradientSwatches value={value} onSelect={onChange} />
+            <div className="flex flex-wrap items-center gap-2">
+              <ProjectLogoUploadButton onUploaded={onChange} onError={setUploadError} />
+              <p className="min-w-0 text-ui-xs text-muted-foreground">
+                {t("workspace:projectLogoUploadHint")}
+              </p>
+            </div>
+            {uploadError ? (
+              <p role="alert" className="text-ui-xs text-destructive">
+                {uploadError}
+              </p>
+            ) : null}
+          </div>
+        ) : null}
+
         {/* About four rows, with the next one peeking so the scroll is discoverable. Short
             enough that the popover fits below the field instead of covering it. */}
-        <div className="-mx-1 max-h-44 overflow-y-auto px-1 pb-0.5">
-          {tab === "icons" ? (
-            icons.length > 0 ? (
+        {tab === "colors" ? null : (
+          <div className="-mx-1 max-h-44 overflow-y-auto px-1 pb-0.5">
+            {tab === "icons" ? (
+              icons.length > 0 ? (
+                <div
+                  role="radiogroup"
+                  aria-label={t("workspace:icon")}
+                  onKeyDown={(event) =>
+                    handleRadioGridKeyDown(event, "[data-project-icon]", { columns: GRID_COLUMNS })
+                  }
+                  className="grid grid-cols-8 gap-1"
+                >
+                  {icons.map((option, index) => {
+                    const selected = selectedIcon === option.name;
+                    return (
+                      <button
+                        key={option.name}
+                        type="button"
+                        role="radio"
+                        data-project-icon
+                        aria-checked={selected}
+                        aria-label={t(option.labelKey)}
+                        title={t(option.labelKey)}
+                        // Roving tabindex: the grid is one tab stop, entered at the selection.
+                        tabIndex={selected || (!selectedIconListed && index === 0) ? 0 : -1}
+                        onClick={() => onChange({ kind: "icon", icon: option.name, color })}
+                        className={cn(
+                          CELL_CLASS_NAME,
+                          "text-muted-foreground",
+                          selected && SELECTED_CELL_CLASS_NAME,
+                        )}
+                      >
+                        {option.name === DEFAULT_PROJECT_ICON ? (
+                          <FolderIcon className="size-5" style={tintStyle} />
+                        ) : (
+                          <CentralIcon name={option.name} className="size-5" style={tintStyle} />
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : (
+                <p className="py-6 text-center text-ui-sm text-muted-foreground">
+                  {t("workspace:noIconsMatch")}
+                  {trimmedQuery}”.
+                </p>
+              )
+            ) : emoji.length > 0 ? (
               <div
                 role="radiogroup"
-                aria-label={t("workspace:icon")}
+                aria-label={t("workspace:emoji")}
                 onKeyDown={(event) =>
-                  handleRadioGridKeyDown(event, "[data-project-icon]", { columns: GRID_COLUMNS })
+                  // Arrows only move focus here: choosing an emoji closes the picker, so it
+                  // waits for Enter, Space, or a click.
+                  handleRadioGridKeyDown(event, "[data-project-emoji]", {
+                    columns: GRID_COLUMNS,
+                    selectOnMove: false,
+                  })
                 }
                 className="grid grid-cols-8 gap-1"
               >
-                {icons.map((option, index) => {
-                  const selected = selectedIcon === option.name;
+                {emoji.map((option, index) => {
+                  const selected = selectedEmoji === option;
                   return (
                     <button
-                      key={option.name}
+                      key={option}
                       type="button"
                       role="radio"
-                      data-project-icon
+                      data-project-emoji
                       aria-checked={selected}
-                      aria-label={t(option.labelKey)}
-                      title={t(option.labelKey)}
-                      // Roving tabindex: the grid is one tab stop, entered at the selection.
-                      tabIndex={selected || (!selectedIconListed && index === 0) ? 0 : -1}
-                      onClick={() => onChange({ kind: "icon", icon: option.name, color })}
-                      className={cn(
-                        CELL_CLASS_NAME,
-                        "text-muted-foreground",
-                        selected && SELECTED_CELL_CLASS_NAME,
-                      )}
+                      aria-label={option}
+                      tabIndex={selected || (!selectedEmojiListed && index === 0) ? 0 : -1}
+                      onClick={() => {
+                        onChange({ kind: "emoji", emoji: option });
+                        onEmojiPicked();
+                      }}
+                      className={cn(CELL_CLASS_NAME, selected && SELECTED_CELL_CLASS_NAME)}
                     >
-                      {option.name === DEFAULT_PROJECT_ICON ? (
-                        <FolderIcon className="size-5" style={tintStyle} />
-                      ) : (
-                        <CentralIcon name={option.name} className="size-5" style={tintStyle} />
-                      )}
+                      <ProjectEmojiGlyph emoji={option} className="size-6" />
                     </button>
                   );
                 })}
               </div>
             ) : (
               <p className="py-6 text-center text-ui-sm text-muted-foreground">
-                {t("workspace:noIconsMatch")}
-                {trimmedQuery}”.
+                {t("workspace:noEmojiMatchPasteAnyEmojiToUseIt")}
               </p>
-            )
-          ) : emoji.length > 0 ? (
-            <div
-              role="radiogroup"
-              aria-label={t("workspace:emoji")}
-              onKeyDown={(event) =>
-                // Arrows only move focus here: choosing an emoji closes the picker, so it
-                // waits for Enter, Space, or a click.
-                handleRadioGridKeyDown(event, "[data-project-emoji]", {
-                  columns: GRID_COLUMNS,
-                  selectOnMove: false,
-                })
-              }
-              className="grid grid-cols-8 gap-1"
-            >
-              {emoji.map((option, index) => {
-                const selected = selectedEmoji === option;
-                return (
-                  <button
-                    key={option}
-                    type="button"
-                    role="radio"
-                    data-project-emoji
-                    aria-checked={selected}
-                    aria-label={option}
-                    tabIndex={selected || (!selectedEmojiListed && index === 0) ? 0 : -1}
-                    onClick={() => {
-                      onChange({ kind: "emoji", emoji: option });
-                      onEmojiPicked();
-                    }}
-                    className={cn(CELL_CLASS_NAME, selected && SELECTED_CELL_CLASS_NAME)}
-                  >
-                    <ProjectEmojiGlyph emoji={option} className="size-6" />
-                  </button>
-                );
-              })}
-            </div>
-          ) : (
-            <p className="py-6 text-center text-ui-sm text-muted-foreground">
-              {t("workspace:noEmojiMatchPasteAnyEmojiToUseIt")}
-            </p>
-          )}
-        </div>
+            )}
+          </div>
+        )}
       </div>
     </div>
   );

@@ -9,9 +9,11 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Option, Schema, SchemaTransformation } from "effect";
 import {
   type AssistantDeliveryMode,
+  AppOperatingMode,
   CodexAccountConfig,
   type CustomProvider,
   DesktopAppIcon,
+  DEFAULT_APP_OPERATING_MODE,
   DEFAULT_GIT_TEXT_GENERATION_MODEL,
   DEFAULT_CODEX_ACCOUNT_ID,
   DEFAULT_SERVER_SETTINGS,
@@ -438,6 +440,8 @@ export const AppSettingsSchema = Schema.Struct({
   openCodeServerPasswordConfigured: Schema.Boolean.pipe(withDefaults(() => false)),
   openCodeExperimentalWebSockets: Schema.Boolean.pipe(withDefaults(() => false)),
   defaultThreadEnvMode: EnvMode.pipe(withDefaults(() => "local" as const satisfies EnvMode)),
+  // Server-backed workspace mode: general ADE or the QA-constrained FhraQA.
+  operatingMode: AppOperatingMode.pipe(withDefaults(() => DEFAULT_APP_OPERATING_MODE)),
   anchorSentMessagesToTop: Schema.Boolean.pipe(withDefaults(() => true)),
   // When false, the desktop chat header shows the plain thread title instead of the
   // open-thread tab strip.
@@ -1801,6 +1805,7 @@ export function serverSettingsToAppSettings(settings: ServerSettingsView): Parti
     cursorBinaryPath: settings.providers.cursor.binaryPath,
     devinBinaryPath: settings.providers.devin.binaryPath,
     defaultThreadEnvMode: settings.defaultThreadEnvMode,
+    operatingMode: settings.operatingMode,
     githubInboxIncludeUpstreams: settings.githubInboxIncludeUpstreams,
     threadTitleMaxWords: settings.threadTitleMaxWords,
     enableAssistantStreaming: settings.enableAssistantStreaming,
@@ -1956,6 +1961,9 @@ export function appSettingsPatchToServerSettingsPatch(
   }
   if (patch.defaultThreadEnvMode === "local" || patch.defaultThreadEnvMode === "worktree") {
     serverPatch.defaultThreadEnvMode = patch.defaultThreadEnvMode;
+  }
+  if (patch.operatingMode === "fhra" || patch.operatingMode === "fhra-qa") {
+    serverPatch.operatingMode = patch.operatingMode;
   }
   if (hasOwn(patch, "githubInboxIncludeUpstreams")) {
     serverPatch.githubInboxIncludeUpstreams = Boolean(patch.githubInboxIncludeUpstreams);
@@ -2193,6 +2201,7 @@ export function buildInitialServerSettingsMigrationPatch(
     "enableProviderUpdateChecks",
     "devinBinaryPath",
     "keepAwakeMode",
+    "operatingMode",
     "antigravityBinaryPath",
     "grokBinaryPath",
     "droidBinaryPath",

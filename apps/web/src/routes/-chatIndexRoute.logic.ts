@@ -4,12 +4,10 @@
 // Layer: Route UI logic helpers
 // Exports: home-chat restore-route resolution.
 
-import type { ProjectAgentSummary, ProjectId, SpaceId, ThreadId } from "@fhra/contracts";
+import type { ProjectId, SpaceId, ThreadId } from "@fhra/contracts";
 
-import { isGroupThreadRoute } from "../components/SidebarGroupsSurface.logic";
 import { resolveRestorableThreadRoute, type LastThreadRoute } from "../chatRouteRestore";
 import type { ServerWorkspacePaths } from "../lib/serverWorkspacePaths";
-import { isThreadReachableFromSpace } from "../lib/spaceNavigation";
 import type { Project } from "../types";
 
 /**
@@ -32,11 +30,6 @@ export function resolveChatIndexRestoreRoute(input: {
   readonly sidebarThreadSummaryById: Readonly<
     Record<string, { readonly projectId: ProjectId } | undefined>
   >;
-  readonly groupProjectIds: ReadonlySet<ProjectId>;
-  readonly summariesByProjectId?: ReadonlyMap<
-    ProjectId,
-    Pick<ProjectAgentSummary, "memberThreadIds">
-  >;
   /**
    * Still-unsent chat drafts. They have a route id but no sidebar summary yet, so the summary
    * lookup below never matches them — mirrors the /groups landing's draft handling so a cold
@@ -50,9 +43,7 @@ export function resolveChatIndexRestoreRoute(input: {
   readonly rememberedSplitViewThreadIds: readonly ThreadId[] | undefined;
   readonly landingSpace: ChatIndexLandingSpace | null;
 }): LastThreadRoute | null {
-  const { draftProjectIdByThreadId, landingSpace, sidebarThreadSummaryById, groupProjectIds } =
-    input;
-  const summariesByProjectId = input.summariesByProjectId ?? new Map();
+  const { draftProjectIdByThreadId, landingSpace, sidebarThreadSummaryById } = input;
 
   const availableThreadIds = new Set<string>();
   for (const threadId of [...input.threadIds, ...draftProjectIdByThreadId.keys()]) {
@@ -62,28 +53,6 @@ export function resolveChatIndexRestoreRoute(input: {
     const threadSummary = sidebarThreadSummaryById[threadId];
     const projectId = threadSummary?.projectId ?? draftProjectIdByThreadId.get(threadId);
     if (projectId === undefined) continue;
-    // Hub members belong to Hubs even when their project is a linked repository;
-    // restoring one from "/" would silently
-    // switch the user into that segment.
-    if (
-      isGroupThreadRoute({
-        threadId: threadId as ThreadId,
-        projectId,
-        groupProjectIds,
-        summariesByProjectId,
-      })
-    )
-      continue;
-    if (
-      landingSpace &&
-      !isThreadReachableFromSpace({
-        project: landingSpace.projectById.get(projectId),
-        spaceId: landingSpace.spaceId,
-        paths: landingSpace.workspacePaths,
-      })
-    ) {
-      continue;
-    }
     availableThreadIds.add(threadId);
   }
 

@@ -5,12 +5,14 @@
 
 import { useEffect, useState } from "react";
 
-export type DayGreetingPhase = "morning" | "evening";
+export type DayGreetingPhase = "morning" | "afternoon" | "evening";
 
-/** Local hour (0–23) to the greeting band. 5–16 morning, 17–4 evening. */
+/** Local hour (0–23) to the greeting band: morning before noon, afternoon until 18, then evening. */
 export function dayGreetingPhaseForHour(hour: number): DayGreetingPhase {
   const normalized = ((Math.trunc(hour) % 24) + 24) % 24;
-  return normalized >= 5 && normalized < 17 ? "morning" : "evening";
+  if (normalized >= 5 && normalized < 12) return "morning";
+  if (normalized >= 12 && normalized < 18) return "afternoon";
+  return "evening";
 }
 
 export function readDayGreetingPhase(now: Date = new Date()): DayGreetingPhase {

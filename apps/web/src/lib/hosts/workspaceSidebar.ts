@@ -38,9 +38,12 @@ export function deriveWorkspaceProjectThreadRows(input: {
   activeThreadId?: ThreadId | undefined;
   extraPages: number;
   includePinned?: boolean;
+  /** Threads owned by another sidebar section (for example Running), hidden here. */
+  excludeThreadIds?: ReadonlySet<ThreadId>;
 }) {
   const eligible = input.entry.threads.filter(
-    (thread) => !thread.parentThreadId && !thread.archivedAt,
+    (thread) =>
+      !thread.parentThreadId && !thread.archivedAt && !input.excludeThreadIds?.has(thread.id),
   );
   const threads = input.includePinned
     ? eligible

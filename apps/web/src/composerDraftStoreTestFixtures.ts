@@ -4,7 +4,8 @@ import {
   useComposerDraftStore,
   type ComposerFileAttachment,
   type ComposerImageAttachment,
-  type QueuedComposerTurn,
+  type QueuedComposerChatTurn,
+  type QueuedComposerPlanFollowUp,
 } from "./composerDraftStore";
 import type { TerminalContextDraft } from "./lib/terminalContext";
 import type { BrowserAnnotationDraft } from "./lib/browserAnnotations";
@@ -127,7 +128,7 @@ export function makeTerminalContext(input: {
   };
 }
 
-export function makeQueuedTurn(id: string): QueuedComposerTurn {
+export function makeQueuedTurn(id: string): QueuedComposerPlanFollowUp {
   return {
     id,
     kind: "plan-follow-up",
@@ -149,7 +150,7 @@ export function makeQueuedTurn(id: string): QueuedComposerTurn {
 export function makeQueuedChatTurn(
   id: string,
   image?: ComposerImageAttachment,
-): QueuedComposerTurn {
+): QueuedComposerChatTurn {
   return {
     id,
     kind: "chat",

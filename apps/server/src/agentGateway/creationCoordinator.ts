@@ -459,10 +459,7 @@ export const makeCreateThreadsHandler = Effect.fn(function* (
       const fingerprint = stableGatewayDigest(
         {
           ...input,
-          threads: input.threads.map(
-            ({ taskKey: _taskKey, routingReason: _routingReason, roleId: _roleId, ...spec }) =>
-              spec,
-          ),
+          threads: input.threads,
         },
         64,
       );
@@ -706,13 +703,22 @@ export const makeCreateThreadsHandler = Effect.fn(function* (
             }) !== null
               ? "approval-required"
               : inheritedRuntimeMode;
+          const defaultRuntimeMode = "approval-required" as const;
           const runtimeMode =
             externalPolicy?.runtimeMode ??
             spec.runtimeMode ??
             compatibleInheritedRuntimeMode ??
-            (context.kind === "external-client" || caller!.runtimeMode === "auto"
-              ? "approval-required"
-              : caller!.runtimeMode);
+            defaultRuntimeMode;
+          // FhraQA always requires approval; full access is never available.
+          if (runtimeMode === "full-access") {
+            return yield* Effect.fail(
+              new GatewayToolError(
+                "capability_denied",
+                'This FhraQA workspace does not allow "full-access". Use "approval-required".',
+                { requestedRuntimeMode: runtimeMode },
+              ),
+            );
+          }
           if (
             context.kind !== "external-client" &&
             runtimeModeEscalatesPrivilege(caller!.runtimeMode, runtimeMode)

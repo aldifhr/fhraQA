@@ -98,7 +98,6 @@ export const COMMAND_PALETTE_SURFACES: readonly CommandPaletteSurfaceDefinition[
     keywords: ["stickies", "sticky notes"],
   },
   { id: "canvas", titleKey: "workspace:canvasTitle", path: "/canvas", keywords: ["design"] },
-  { id: "hubs", titleKey: "common:hubs", path: "/hubs", keywords: ["team", "library"] },
   {
     id: "pullRequests",
     titleKey: "workspace:codeReview",

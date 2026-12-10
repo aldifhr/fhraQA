@@ -182,20 +182,8 @@ const HOT_PATH_MODULES: readonly HotPathModule[] = [
   },
   // Onboarding/cancel/discard runs on every group open; a value expression
   // inside the probe try/catch once bailed the whole dialog.
-  {
-    relativePath: "chat/group/GroupSettingsDialog.tsx",
-    requiredFunction: "GroupSettingsDialog",
-    allowedBailoutReasons: [],
-  },
   { relativePath: "Sidebar.tsx", allowedBailoutReasons: [] },
   { relativePath: "hosts/WorkspaceProjects.tsx", allowedBailoutReasons: [] },
-  // Renders every group/coordinator/chat row on the Groups surface — keep it at a
-  // zero-bailout budget like the sidebar itself.
-  {
-    relativePath: "SidebarGroupsSurface.tsx",
-    requiredFunction: "SidebarGroupsSurface",
-    allowedBailoutReasons: [],
-  },
   {
     relativePath: "chat/MessagesTimeline.tsx",
     // `useStableRows` deliberately reads and rewrites a previous-state ref inside

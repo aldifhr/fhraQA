@@ -281,7 +281,12 @@ describe("fhra_show_visual", () => {
               type: "design-options",
               prompt: "Pick a direction",
               options: [
-                { label: "A", title: "Centered", layout: "centered", highlight: true },
+                {
+                  label: "A",
+                  title: "Centered",
+                  previewHtml: "<!doctype html><main><h1>Actual mockup</h1></main>",
+                  highlight: true,
+                },
                 { label: "B", title: "Split", layout: "split", description: "Copy left" },
                 { label: "C", title: "Editorial", layout: "editorial" },
               ],
@@ -294,6 +299,7 @@ describe("fhra_show_visual", () => {
           readInlineVisual({ attachmentsDir, threadId: THREAD_ID, visualId }),
         );
         assert.include(stored ?? "", '"design-options"');
+        assert.include(stored ?? "", "Actual mockup");
         assert.equal(appended[0]?.payload.format, "components");
         // Prompt row plus the reserved preview height.
         assert.equal(appended[0]?.payload.height, 28 + 150);

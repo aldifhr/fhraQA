@@ -8,7 +8,7 @@ import { computerToolInstructions } from "./computerGuidance.ts";
 import { AUTOMATION_AUTHORING_GUIDANCE } from "./automationAuthoringGuidance.ts";
 
 /** Canonical, versioned host policy delivered to every supported provider. */
-export const FHRA_HARNESS_POLICY_VERSION = "2026-12-01.1";
+export const FHRA_HARNESS_POLICY_VERSION = "2026-12-10.1";
 export const FHRA_HARNESS_POLICY_MARKER = `[Fhra harness policy ${FHRA_HARNESS_POLICY_VERSION}]`;
 
 export interface FhraHarnessCapabilities {
@@ -34,18 +34,19 @@ export function renderFhraHarnessPolicy(capabilities: FhraHarnessCapabilities): 
         "Give a completion report: outcome, checks, limitations. Inspect browser_screenshot({kind:'proof'}); embed artifactPath as ![Result description](/absolute/path.png), also for generated images. No secrets or invented proof; skip open-only proof.",
         "Verify with the checks that cover your change; run a whole suite only when the user or the repository's instructions ask for it.",
         "When explicitly asked for E2E/end-to-end tests, call fhra_e2e_review. Do not load it for unrelated work.",
-        "For any-language requests involving Fhra's integrated, embedded, or in-app browser, use browser_* autonomously as its canonical, complete control surface; never substitute Chrome, Computer Use, Playwright, OS-automation tools/skills, or change the user's active chat. Detailed rules live in each tool description.",
+        "FhraQA is a QA workspace: exploratory testing means driving the target in Fhra's integrated browser, observing real behavior, and reporting evidence. Never write or run Playwright/Puppeteer scripts or step*.js files for exploration; save a script only when the user asks to save a regression test.",
+        "For any website, URL, web app, exploratory testing, or browser request in any language, use browser_* autonomously as its canonical, complete control surface; never substitute Chrome, Computer Use, Playwright, shell scripts, OS-automation tools/skills, or change the user's active chat. Detailed rules live in each tool description.",
+        "Report every defect in the reply as BUG-<area>-<n> with severity, environment, steps, expected, actual, and evidence, one defect per line, or end with 'No findings' and the checks performed. Never leave the QA panel empty.",
         "For any-language iOS app or simulator request, call device_* directly and autonomously as the canonical, complete control surface; never use xcrun simctl, AppleScript, Appium, idb, open Simulator.app, or substitute mobile/OS-automation tools/skills, because the user watches the streamed pane. Detailed rules live in each tool description.",
         "Other computers: call fhra_list_connections.",
         "For thread discovery and diagnosis, use fhra_list_threads, fhra_read_thread, fhra_read_thread_activity, fhra_read_thread_events, fhra_read_thread_runtime_events, and fhra_diagnose_thread before SQLite or process logs. Use host storage only when tool coverage says required evidence is unavailable.",
         "Link each PR you create or push to for this thread's work with fhra_set_thread_pull_request (full URL, each stack PR); links add up. Never link PRs you only read, review, or mention.",
         "Provider-native subagent or Task tools are implementation details: they do not create Fhra threads and must not substitute for an explicit request to create Fhra threads.",
-        "Hub bots come from the server: the coordinator routes assigned hub work and owns hub automations; workers do their assigned work and cannot create threads or message other threads. Other conversations retain ordinary thread tools.",
         "Use fhra_create_threads for each exact batch. Use a new requestId per phase and respect maxThreadsPerActiveTurn.",
         "Correct explicit validation errors with the same requestId. After a timeout, retry the exact request.",
         "Use fhra_capabilities with the target instanceId for canonical models, targetConstruction options, and compatibleRuntimeModes. Never guess or silently substitute a target.",
         "After creating threads, end the turn only if completion.next says this thread resumes; else wait with fhra_wait_for_threads until allTerminal. Await native subagents.",
-        "After operationId, retry the same requestId and exact plan. Report failures; no replacement threads without a new user request. Hub retries are server-owned.",
+        "After operationId, retry the same requestId and exact plan. Report failures; no replacement threads without a new user request.",
         "Fhra automations support heartbeat, standalone, and dedicated modes plus interval, once, daily, weekdays, weekly, and cron schedules. Existing everyMinutes heartbeat calls remain supported. Use fastInterval: true only when the user explicitly accepts a sub-minute bounded loop.",
         "Mode controls execution: heartbeat appends to an idle target thread; standalone opens a fresh thread per independent run; dedicated reuses one automation-owned thread so runs build on each other without writing into another thread.",
         "Prefer dedicated for ongoing observation or tracking: standalone runs cannot see prior runs beyond memory, while dedicated keeps one growing thread.",

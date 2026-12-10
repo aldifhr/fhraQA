@@ -6,7 +6,6 @@ import { readExecutionContext } from "../../lib/hosts/executionContext";
 // Layer: Chat / empty-state entrypoint
 
 import {
-  Fragment,
   memo,
   useCallback,
   useDeferredValue,
@@ -17,16 +16,14 @@ import {
   type ComponentProps,
   type ReactElement,
 } from "react";
-import { type ProjectDirectoryEntry, type ProjectId, type SpaceId } from "@fhra/contracts";
+import type { ProjectDirectoryEntry, ProjectId } from "@fhra/contracts";
 import { readNativeApi } from "../../nativeApi";
 import { useStore } from "../../store";
 import { PlusIcon, XIcon, FolderIcon } from "~/lib/icons";
 import { getLocalFoldersGroupLabel } from "~/lib/localFoldersGroupLabel";
 import type { ProjectAppearance } from "~/lib/projectAppearance";
-import { groupItemsBySpace, spaceDisplayName } from "~/lib/spaceGrouping";
 import { cn } from "~/lib/utils";
 import { ProjectSidebarIcon } from "../ProjectSidebarIcon";
-import { SpaceIcon } from "../SpaceIcon";
 import { PickerPanelShell } from "./PickerPanelShell";
 import { PickerTriggerButton } from "./PickerTriggerButton";
 import {
@@ -50,7 +47,6 @@ import {
   ComboboxTrigger,
 } from "../ui/combobox";
 import { useWorkspacePathsStore } from "../../workspacePathsStore";
-import { useSpacesUiStore } from "../../spacesUiStore";
 import { useCreateProjectDialogStore } from "../../createProjectDialogStore";
 import { useTranslation } from "~/i18n";
 
@@ -85,8 +81,6 @@ interface ActiveFolderOption {
   projectId: ProjectId | null;
   /** The project's look; null for worktree and raw-path rows, which keep the plain folder. */
   appearance: ProjectAppearance | null;
-  spaceId: SpaceId | null;
-  spaceName: string;
   cwd: string;
   primaryLabel: string;
   secondaryLabel: string | null;
@@ -96,7 +90,7 @@ interface ActiveFolderOption {
  * Existing projects switch the draft into that project; raw paths stay workspace roots.
  *
  * Module scope on purpose: the caller runs this inside a `try`, and React Compiler cannot lower a
- * conditional expression there — inlining it makes the whole picker skip compilation.
+ * conditional expression there â€” inlining it makes the whole picker skip compilation.
  */
 function startActiveFolderSelection(
   folder: ActiveFolderOption,
@@ -179,8 +173,6 @@ export const ProjectPicker = memo(function ProjectPicker({
   const resetActionLabel = resetActionLabelProp ?? t("workspace:projectPicker_dontWorkInProject");
   const searchPlaceholder = searchPlaceholderProp ?? t("workspace:projectPicker_searchProjects");
   const projects = useStore((state) => state.projects);
-  const spaces = useStore((state) => state.spaces);
-  const activeSpaceId = useSpacesUiStore((state) => state.activeSpaceId);
   const homeDir = useWorkspacePathsStore((state) => state.homeDir);
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -197,7 +189,6 @@ export const ProjectPicker = memo(function ProjectPicker({
   const activeFolderOptions = useMemo(() => {
     const seen = new Set<string>();
     const nextOptions: ActiveFolderOption[] = [];
-    const getSpaceName = (spaceId: SpaceId | null) => spaceDisplayName(spaceId, spaces, t);
 
     for (const project of projects.filter((project) => project.kind === "project")) {
       const folderName = basenameOfPath(project.cwd) ?? project.folderName ?? project.name;
@@ -208,12 +199,9 @@ export const ProjectPicker = memo(function ProjectPicker({
       const primaryLabel = project.localName?.trim() || folderName;
       const secondaryLabel =
         project.localName?.trim() && project.localName.trim() !== folderName ? folderName : null;
-      const spaceId = project.spaceId ?? null;
       nextOptions.push({
         projectId: project.id,
         appearance: project.appearance ?? null,
-        spaceId,
-        spaceName: getSpaceName(spaceId),
         cwd: project.cwd,
         primaryLabel,
         secondaryLabel,
@@ -230,8 +218,6 @@ export const ProjectPicker = memo(function ProjectPicker({
       nextOptions.unshift({
         projectId: null,
         appearance: null,
-        spaceId: activeSpaceId,
-        spaceName: getSpaceName(activeSpaceId),
         cwd: selectedWorkspaceRoot,
         primaryLabel: selectedFolderName,
         secondaryLabel: selectedWorkspaceRoot,
@@ -239,7 +225,7 @@ export const ProjectPicker = memo(function ProjectPicker({
     }
 
     return nextOptions;
-  }, [activeSpaceId, isProjectSelectionMode, projects, selectedWorkspaceRoot, spaces, t]);
+  }, [isProjectSelectionMode, projects, selectedWorkspaceRoot]);
   const activeFolderPathSet = useMemo(
     () => new Set(activeFolderOptions.map((entry) => entry.cwd)),
     [activeFolderOptions],
@@ -263,7 +249,7 @@ export const ProjectPicker = memo(function ProjectPicker({
   const matchingActiveFolderOptions = useMemo(() => {
     if (normalizedQuery.length === 0) return activeFolderOptions;
     return activeFolderOptions.filter((entry) =>
-      [entry.primaryLabel, entry.secondaryLabel, entry.spaceName, entry.cwd]
+      [entry.primaryLabel, entry.secondaryLabel, entry.cwd]
         .filter(Boolean)
         .join(" ")
         .toLowerCase()
@@ -272,16 +258,16 @@ export const ProjectPicker = memo(function ProjectPicker({
   }, [activeFolderOptions, normalizedQuery]);
   const filteredActiveFolderGroups = useMemo(
     () =>
-      groupItemsBySpace(
-        {
-          items: matchingActiveFolderOptions,
-          spaces,
-          activeSpaceId,
-          spaceIdOf: (option) => option.spaceId,
-        },
-        t,
-      ),
-    [activeSpaceId, matchingActiveFolderOptions, spaces, t],
+      matchingActiveFolderOptions.length > 0
+        ? [
+            {
+              key: "projects",
+              label: "",
+              items: matchingActiveFolderOptions,
+            },
+          ]
+        : [],
+    [matchingActiveFolderOptions],
   );
   const filteredActiveFolderOptions = useMemo(
     () => filteredActiveFolderGroups.flatMap((group) => group.items),
@@ -481,7 +467,7 @@ export const ProjectPicker = memo(function ProjectPicker({
       if (onCreateProjectFromPath) {
         await onCreateProjectFromPath(pickedPath);
       } else if (onSelectWorkspaceRoot) {
-        // Spelled out instead of `onSelectWorkspaceRoot?.(…)`: an optional call is a value block,
+        // Spelled out instead of `onSelectWorkspaceRoot?.(â€¦)`: an optional call is a value block,
         // which React Compiler cannot lower inside a `try`.
         onSelectWorkspaceRoot(pickedPath);
       }
@@ -734,23 +720,11 @@ export const ProjectPicker = memo(function ProjectPicker({
                 .slice(0, groupIndex)
                 .reduce((count, candidate) => count + candidate.items.length, 0);
               return (
-                <Fragment key={group.key}>
-                  {groupIndex > 0 ? <ComboboxSeparator /> : null}
-                  <ComboboxGroup>
-                    <ComboboxGroupLabel
-                      className={cn(
-                        PICKER_PANEL_GROUP_LABEL_CLASS_NAME,
-                        "flex items-center gap-1.5",
-                      )}
-                    >
-                      <SpaceIcon icon={group.icon} className="size-3 shrink-0" />
-                      <span className="min-w-0 truncate">{group.label}</span>
-                    </ComboboxGroupLabel>
-                    {group.items.map((folder, index) =>
-                      renderActiveFolderOption(folder, precedingOptionCount + index),
-                    )}
-                  </ComboboxGroup>
-                </Fragment>
+                <ComboboxGroup key={group.key}>
+                  {group.items.map((folder, index) =>
+                    renderActiveFolderOption(folder, precedingOptionCount + index),
+                  )}
+                </ComboboxGroup>
               );
             })}
             {filteredActiveFolderOptions.length > 0 && filteredLocalFolderOptions.length > 0 ? (

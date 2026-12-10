@@ -13,7 +13,6 @@ import {
   isGitTextGenerationSettingsDirty,
   isProjectMemoryModelSelectionDirty,
 } from "~/appSettings";
-import { GROUPS_ON } from "~/betaFeatures";
 import { isProviderInstallSettingsDirty } from "~/components/settings/providers/providerInstallSettings";
 import {
   DEFAULT_DIFF_RENDER_MODE,
@@ -94,9 +93,6 @@ export function useSettingsRestoreDefaults({
       : []),
     ...(settings.showChatsSection !== defaults.showChatsSection
       ? ["settings:changed_chatsSection"]
-      : []),
-    ...(GROUPS_ON && settings.showGroupsSection !== defaults.showGroupsSection
-      ? ["settings:hubsSection"]
       : []),
     ...(settings.showAutomationRunThreads !== defaults.showAutomationRunThreads
       ? ["settings:automationRuns"]

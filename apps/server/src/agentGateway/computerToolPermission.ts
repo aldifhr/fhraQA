@@ -240,7 +240,7 @@ const FHRA_GATEWAY_OWNED_TOOL_NAMES = [
   "fhra_update_automation_memory",
   "fhra_cancel_automation",
   "fhra_report_automation_result",
-  // Project agent tools (projectAgentTools.ts)
+  // Project agent tools were removed with the Hubs feature.
   "fhra_project_context",
   "fhra_project_forget",
   "fhra_project_get_overview",

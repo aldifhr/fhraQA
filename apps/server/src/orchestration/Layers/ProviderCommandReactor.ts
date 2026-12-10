@@ -85,6 +85,7 @@ import { claudeSelectionRequiresRestart, resolveApiModelId } from "@fhra/shared/
 import { assessClaudeCache } from "@fhra/shared/claudeCache";
 import { claudeCacheForModel } from "../../provider/claudeCacheObservation.ts";
 import { providerSupportsNativeTurnSteering } from "@fhra/shared/providerMetadata";
+import { enforceQaRuntimeMode } from "@fhra/shared/runtimeMode";
 import { gatewayWakeOperationId } from "../../agentGateway/gatewayWake.ts";
 import { resolveExecutionWorkingDirectory, resolveWslWorkspace } from "@fhra/shared/wslBridge";
 import {
@@ -165,10 +166,7 @@ import {
 import { buildClaudeInstanceProcessEnv } from "../../provider/claudeEnvironment.ts";
 import { ProviderDiscoveryService } from "../../provider/Services/ProviderDiscoveryService.ts";
 import { ProviderHealth } from "../../provider/Services/ProviderHealth.ts";
-import { isServerGroupsEnabled } from "../../projectAgent/groupsBetaGate.ts";
-import { ProjectAgentService } from "../../projectAgent/Services/ProjectAgentService.ts";
 import { formatProjectMemoryContext, readProjectMemoryEntries } from "../../projectMemory/store.ts";
-import { ProjectAgentRepository } from "../../persistence/Services/ProjectAgentRepository.ts";
 import { resolveProviderDispatchAttachments } from "../../provider/providerAttachmentPaths.ts";
 import { OrchestrationEventDeliveryRepositoryLive } from "../../persistence/Layers/OrchestrationEventDeliveries.ts";
 import { ProjectionPendingInteractionRepositoryLive } from "../../persistence/Layers/ProjectionPendingInteractions.ts";
@@ -232,7 +230,6 @@ import {
   ProviderCommandReactor,
   type ProviderCommandReactorShape,
 } from "../Services/ProviderCommandReactor.ts";
-import { HubOutputReactor } from "../Services/HubOutputReactor.ts";
 import {
   isClaimedProviderIntent,
   isProviderIntentEvent,
@@ -1107,10 +1104,6 @@ const make = Effect.gen(function* () {
   const providerDiscovery = yield* ProviderDiscoveryService;
   const computerService = yield* Effect.serviceOption(ComputerService);
   const gatewaySessions = yield* Effect.serviceOption(AgentGatewaySessionRegistry);
-  // Resolved at make time: fibers that run turn dispatch do not inherit the
-  // layer environment, so per-turn serviceOption lookups would see an empty
-  // context.
-  const projectAgentService = yield* Effect.serviceOption(ProjectAgentService);
   const providerHealth = yield* ProviderHealth;
   const pendingInteractions = yield* ProjectionPendingInteractionRepository;
   const projectionThreadActivityRepository = yield* ProjectionThreadActivityRepository;
@@ -1118,13 +1111,8 @@ const make = Effect.gen(function* () {
   const projectionTurns = yield* ProjectionTurnRepository;
   const runtimeEventRepository = yield* ProviderRuntimeEventRepository;
   const checkpointStore = yield* CheckpointStore;
-  const hubOutputReactor = yield* HubOutputReactor;
   const git = yield* GitCore;
   const gatewayOperations = yield* AgentGatewayOperationRepository;
-  // Captured at build like the rest of the reactor's services: the command
-  // handlers run inside the dispatching fiber, so a serviceOption lookup at
-  // call time would see that fiber's (possibly empty) environment instead.
-  const projectAgentRepository = yield* Effect.serviceOption(ProjectAgentRepository);
   const acceptedCompletionContexts = new Set<number>();
   const textGeneration = yield* TextGeneration;
   const serverSettings = yield* ServerSettingsService;
@@ -1217,10 +1205,6 @@ const make = Effect.gen(function* () {
   // against the old subprocess configuration before the next turn starts.
   const threadSessionModelSelections = new Map<string, ModelSelection>();
   const threadSessionComputerControl = new Map<string, boolean>();
-  // Same contract as the computer-control flag: records the flag the session
-  // was actually spawned with so a changed value restarts the runtime instead
-  // of silently reusing a session provisioned under the old approval set.
-  const threadSessionAutoApproveFhraTools = new Map<string, boolean>();
   // The extra project folders each live session was granted. Editing a project's folders
   // restarts the session (keeping its resume cursor) so the provider sees the new set.
   const threadSessionAdditionalDirectories = new Map<string, ReadonlyArray<string>>();
@@ -2643,8 +2627,6 @@ const make = Effect.gen(function* () {
         new Error(`Thread '${threadId}' was not found in projection state.`),
       );
     }
-    const desiredRuntimeMode = options?.runtimeMode ?? thread.runtimeMode;
-    const previousAutoApproveFhraTools = threadSessionAutoApproveFhraTools.get(threadId) ?? false;
     const currentProvider: ProviderKind | undefined = Schema.is(ProviderKind)(
       thread.session?.providerName,
     )
@@ -2659,6 +2641,11 @@ const make = Effect.gen(function* () {
       instanceId: desiredProviderInstanceId,
     });
     const desiredProvider = desiredProviderInstance?.driver ?? desiredModelSelection.provider;
+    // A persisted full-access row predates the QA policy and must not grant
+    // elevated permissions on start/resume. Explicit client requests are
+    // clamped at the dispatch boundary before they reach this point.
+    const desiredRuntimeMode =
+      options?.runtimeMode ?? enforceQaRuntimeMode(thread.runtimeMode, desiredProvider);
     const currentProviderInstanceId =
       thread.session?.providerInstanceId ??
       thread.modelSelection.instanceId ??
@@ -2841,27 +2828,6 @@ const make = Effect.gen(function* () {
         });
       }
     }
-    // A group coordinator must not stall its turn on interactive approval for
-    // the Fhra group tools — the gateway authorizes every call server-side
-    // anyway. File edits, shell, and every non-Fhra tool still ask.
-    // The coordinator check reads the persisted config directly — the same
-    // lookup the service's principal resolver performs first.
-    const autoApproveFhraTools =
-      !isServerGroupsEnabled() || Option.isNone(projectAgentRepository)
-        ? false
-        : yield* projectAgentRepository.value.getConfigByCoordinatorThread(threadId).pipe(
-            // Only an active group grants the flag — a paused or archived
-            // group's coordinator still resolves by thread id, but its turns
-            // must go through the normal approval flow again.
-            Effect.map(
-              (config) =>
-                Option.isSome(config) &&
-                config.value.enabled &&
-                config.value.pausedAt === null &&
-                config.value.archivedAt === null,
-            ),
-            Effect.catch(() => Effect.succeed(false)),
-          );
     const providerSessionOptions = {
       threadId,
       providerInstanceId: desiredProviderInstanceId,
@@ -2872,10 +2838,8 @@ const make = Effect.gen(function* () {
       ...(options?.enableComputerControl !== undefined
         ? { enableComputerControl: options.enableComputerControl }
         : {}),
-      ...(autoApproveFhraTools ? { autoApproveFhraTools: true } : {}),
       runtimeMode: desiredRuntimeMode,
     };
-    const autoApproveFhraToolsChanged = autoApproveFhraTools !== previousAutoApproveFhraTools;
 
     const providerSessionStartInput = (resumeCursor?: unknown) => ({
       ...providerSessionOptions,
@@ -3071,7 +3035,6 @@ const make = Effect.gen(function* () {
         !shouldRestartForModelChange &&
         !shouldRestartForModelSelectionChange &&
         !computerControlChanged &&
-        !autoApproveFhraToolsChanged &&
         !providerOptionsChanged
       ) {
         return {
@@ -3104,8 +3067,7 @@ const make = Effect.gen(function* () {
         !providerInstanceChanged &&
         !providerOptionsChanged &&
         !shouldRestartForModelChange &&
-        !shouldRestartForModelSelectionChange &&
-        !autoApproveFhraToolsChanged;
+        !shouldRestartForModelSelectionChange;
       const deferComputerControlRestart = {
         activeSessionBeforeEnsure,
         activeSession: reusableSession,
@@ -3284,7 +3246,6 @@ const make = Effect.gen(function* () {
               sourceThreadId: thread.forkSourceThreadId,
               ...(forkCutoff.kind === "turn" ? { throughTurnId: forkCutoff.turnId } : {}),
               enableComputerControl: forkComputerControl,
-              ...(autoApproveFhraTools ? { autoApproveFhraTools: true } : {}),
             });
       if (!forked && forkCutoff.kind !== "latest") {
         forkFromEarlierTurnContextThreadIds.add(threadId);
@@ -3293,7 +3254,6 @@ const make = Effect.gen(function* () {
         threadSessionModelSelections.set(threadId, desiredModelSelection);
         threadSessionAdditionalDirectories.set(threadId, additionalDirectories);
         threadSessionComputerControl.set(threadId, forkComputerControl);
-        threadSessionAutoApproveFhraTools.set(threadId, autoApproveFhraTools);
         setThreadProviderOptions(threadId, resolvedProviderOptions);
         const forkedSession =
           (yield* resolveActiveSession(threadId)) ??
@@ -3387,7 +3347,6 @@ const make = Effect.gen(function* () {
     // the spawning dispatch carried no explicit model selection.
     threadSessionModelSelections.set(threadId, desiredModelSelection);
     threadSessionAdditionalDirectories.set(threadId, additionalDirectories);
-    threadSessionAutoApproveFhraTools.set(threadId, autoApproveFhraTools);
     if (options?.enableComputerControl !== undefined) {
       threadSessionComputerControl.set(threadId, options.enableComputerControl);
     }
@@ -3662,18 +3621,6 @@ const make = Effect.gen(function* () {
         }
       }
     }
-    const projectContextPacket = yield* (
-      Option.isSome(projectAgentService)
-        ? projectAgentService.value.formatContextPacketForTurn(
-            input.threadId,
-            // Only authored user text can address a role; automation, agent
-            // messages and generated goal continuations are not user routing.
-            input.dispatchOrigin === "user" && input.turnKind !== "goal-continuation"
-              ? input.messageText
-              : undefined,
-          )
-        : Effect.succeed("")
-    ).pipe(Effect.catch(() => Effect.succeed("")));
     // A multi-folder project lists its folders as ambient context too, so every input
     // budget below already reserves room for it.
     // A worktree chat edits the primary folder in its worktree, so point the model there.
@@ -3733,12 +3680,7 @@ const make = Effect.gen(function* () {
         ),
       catch: (error) => error,
     }).pipe(Effect.catch(() => Effect.succeed("")));
-    const projectContext = [
-      projectContextPacket,
-      projectMemoryContext,
-      projectFoldersPreamble ?? "",
-      canvasContext,
-    ]
+    const projectContext = [projectMemoryContext, projectFoldersPreamble ?? "", canvasContext]
       .filter((block) => block.trim().length > 0)
       .join("\n\n");
     const debugPromptOverheadChars = debugModePromptOverheadChars(input.interactionMode);
@@ -4487,7 +4429,6 @@ const make = Effect.gen(function* () {
 
     let baselineFailure: string | undefined;
     let checkpointPreparation: "captured" | "not-applicable" | "unavailable" = "unavailable";
-    let hubPreparation: "completed" | "not-applicable" | "unavailable" = "unavailable";
     let checkpointCaptureCwd: string | undefined;
     const captureMessageStartCheckpoint = Effect.gen(function* () {
       if ((input.dispatchMode ?? "queue") === "steer") {
@@ -4538,23 +4479,10 @@ const make = Effect.gen(function* () {
 
     // Both owners stop before provider execution begins. The timeout interrupts
     // their work and awaits cleanup, so a skipped baseline cannot publish late.
-    const capturePreTurnBaselines = Effect.all(
-      [
-        captureMessageStartCheckpoint,
-        hubOutputReactor.captureBaselineBeforeTurn(input.threadId).pipe(
-          Effect.tap((result) =>
-            Effect.sync(() => {
-              if (result.status === "failed") {
-                baselineFailure = [baselineFailure, result.detail].filter(Boolean).join("\n");
-              } else {
-                hubPreparation = result.status;
-              }
-            }),
-          ),
-        ),
-      ],
-      { concurrency: 2, discard: true },
-    ).pipe(
+    const capturePreTurnBaselines = Effect.all([captureMessageStartCheckpoint], {
+      concurrency: 2,
+      discard: true,
+    }).pipe(
       Effect.timeoutOption(preTurnBaselineTimeout),
       Effect.flatMap((captured) =>
         Effect.gen(function* () {
@@ -4577,27 +4505,12 @@ const make = Effect.gen(function* () {
             if (Option.isSome(existing) && existing.value) checkpointPreparation = "captured";
           }
           const checkpointUnavailable = checkpointPreparation === "unavailable";
-          const hubUnavailable = hubPreparation === "unavailable";
-          if (!checkpointUnavailable && !hubUnavailable) return;
+          if (!checkpointUnavailable) return;
           if (Option.isSome(captured) && baselineFailure === undefined) return;
-          const unavailable =
-            checkpointUnavailable && hubUnavailable
-              ? "checkpoint and Hub baselines"
-              : checkpointUnavailable
-                ? "checkpoint baseline"
-                : "Hub baseline";
-          const consequence =
-            checkpointUnavailable && hubUnavailable
-              ? "Checkpoint diff, file undo and Hub output indexing may be unavailable."
-              : checkpointUnavailable
-                ? `Checkpoint diff and file undo may be unavailable. ${hubPreparation === "completed" ? "Completed Hub preparation is preserved." : "Hub preparation is not applicable to this workspace."}`
-                : `Hub output indexing may be unavailable. ${checkpointPreparation === "captured" ? "The independently prepared checkpoint is preserved." : "Checkpoint capture is not applicable to this workspace."}`;
+          const unavailable = "checkpoint baseline";
+          const consequence = "Checkpoint diff and file undo may be unavailable.";
           const detail = `${Option.isNone(captured) ? `The pre-turn ${unavailable} did not finish within ${Duration.toMillis(preTurnBaselineTimeout)}ms.` : `The pre-turn ${unavailable} could not be prepared.`} The turn continued. ${consequence}${baselineFailure === undefined ? "" : ` ${baselineFailure}`}`;
-          return yield* (
-            hubPreparation !== "unavailable"
-              ? Effect.void
-              : hubOutputReactor.cancelPendingTurnBaseline(input.threadId)
-          ).pipe(
+          return yield* Effect.void.pipe(
             Effect.andThen(
               orchestrationEngine.dispatch({
                 type: "thread.activity.append",
@@ -4614,8 +4527,6 @@ const make = Effect.gen(function* () {
                     detail,
                     messageId: input.messageId,
                     checkpointBaseline: checkpointPreparation,
-                    // Keep the legacy key compatible with persisted activities.
-                    studioPreparation: hubPreparation,
                   },
                   turnId: null,
                   createdAt: input.createdAt,
@@ -4631,7 +4542,6 @@ const make = Effect.gen(function* () {
         }),
       ),
     );
-    const cancelPendingHubBaseline = hubOutputReactor.cancelPendingTurnBaseline(input.threadId);
     const priorTranscriptBootstrapRetiresOnAcceptedTurn =
       shouldBootstrapPriorTranscriptContext &&
       (priorTranscriptBootstrapText !== null || !hasPriorTranscriptBootstrapContent);
@@ -4648,7 +4558,7 @@ const make = Effect.gen(function* () {
             target: input.reviewTarget!,
           }),
         ),
-      ).pipe(Effect.onError(() => cancelPendingHubBaseline));
+      );
     } else if (input.dispatchMode === "steer") {
       startedTurn = yield* withProviderWorkspaceLease(
         Effect.gen(function* () {
@@ -4701,7 +4611,7 @@ const make = Effect.gen(function* () {
       yield* awaitClaudeCompactionPreparation(
         capturePreTurnBaselines,
         input.claudeCompactionCancellation,
-      ).pipe(Effect.onError(() => cancelPendingHubBaseline));
+      );
       const tracksDroidContextAcceptance =
         activeSession?.provider === "droid" && priorTranscriptBootstrapText !== null;
       const tracksDurableContextAcceptance =
@@ -4855,7 +4765,6 @@ const make = Effect.gen(function* () {
                 pendingContextBootstrapAttempts.delete(input.threadId);
               }
             });
-            yield* cancelPendingHubBaseline;
           }),
         ),
       );

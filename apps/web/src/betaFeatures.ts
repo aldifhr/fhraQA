@@ -5,14 +5,12 @@
 
 import {
   desktopFlavorFromProtocol,
-  GROUPS_BETA_FEATURE,
   INBOX_BETA_FEATURE,
   INLINE_VISUALS_BETA_FEATURE,
   isBetaFeatureEnabled,
   MCP_CONNECTORS_BETA_FEATURE,
   NATIVE_EDITOR_BETA_FEATURE,
   PULL_REQUEST_AUTO_FIX_BETA_FEATURE,
-  RAIL_WORKSPACE_SECTION_BETA_FEATURE,
 } from "@fhra/shared/betaFeatures";
 import { PROVIDER_DESCRIPTORS } from "@fhra/shared/providerMetadata";
 
@@ -30,21 +28,17 @@ export const isBetaFeatureOn = (feature: string): boolean =>
   isBetaFeatureEnabled(feature, DESKTOP_FLAVOR);
 
 /**
- * Hubs is available in Stable and Beta. The shared feature policy also controls
- * server APIs, background work, and whether saved hub folders act as containers.
- */
-export const GROUPS_ON = isBetaFeatureOn(GROUPS_BETA_FEATURE);
-
-/**
  * Inbox is available in Stable and Beta. Tasks within it retain their separate gate.
  */
 export const INBOX_ON = isBetaFeatureOn(INBOX_BETA_FEATURE);
 
 /**
- * Workspace rail section: the rail keeps Home, Spaces, and Settings; the route
- * destinations render as rows in the panel's Workspace section instead.
+ * Workspace rail section: parked. The rail layout is back to its original shape
+ * (surface destinations in the rail, projects in the panel). The shared Beta key
+ * stays so the layout can be re-enabled without a new contract change; flipping
+ * this to `isBetaFeatureOn(RAIL_WORKSPACE_SECTION_BETA_FEATURE)` re-enables it.
  */
-export const RAIL_WORKSPACE_SECTION_ON = isBetaFeatureOn(RAIL_WORKSPACE_SECTION_BETA_FEATURE);
+export const RAIL_WORKSPACE_SECTION_ON: boolean = false;
 
 /**
  * Auto-fix CI is available in Stable and Beta; watching a PR remains opt-in.

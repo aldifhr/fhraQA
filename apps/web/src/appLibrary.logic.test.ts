@@ -10,12 +10,15 @@ import {
   APP_THEMES,
   FONT_CATALOG,
   appById,
+  appRouteForPathname,
   availableThemes,
   canUninstallApp,
   filterApps,
   filterFonts,
   fontMatchesPack,
   installedAppCount,
+  installedRailAppForPathname,
+  installedRailApps,
   isAppInstalled,
   sameFontFamily,
   themeById,
@@ -26,7 +29,8 @@ import {
 import { DEFAULT_CHROME_THEME_BY_VARIANT, type ThemePack } from "./theme/theme.logic";
 
 const builtIn = APP_CATALOG.find((app) => app.builtIn)!;
-const extra = APP_CATALOG.find((app) => !app.builtIn)!;
+// Every catalog app is built-in today; a synthetic entry keeps the install rules covered.
+const extra: CatalogApp = { ...builtIn, id: "preview-app", name: "Preview App", builtIn: false };
 
 describe("app catalog", () => {
   it("keeps ids unique, every theme pointing at a known app, and app theme ids consistent", () => {
@@ -55,7 +59,36 @@ describe("app catalog", () => {
   it("counts built-ins and installed extras", () => {
     const builtIns = APP_CATALOG.filter((app) => app.builtIn).length;
     expect(installedAppCount(APP_CATALOG, [])).toBe(builtIns);
-    expect(installedAppCount(APP_CATALOG, [extra.id])).toBe(builtIns + 1);
+    expect(installedAppCount([...APP_CATALOG, extra], [extra.id])).toBe(builtIns + 1);
+  });
+
+  it("offers only installed extras with a route to the rail", () => {
+    expect(installedRailApps([])).toEqual([]);
+    const extraIds = APP_CATALOG.filter((app) => !app.builtIn).map((app) => app.id);
+    const railApps = installedRailApps(extraIds);
+    expect(railApps.length).toBeGreaterThan(0);
+    expect(railApps.every((app) => !app.builtIn && app.route !== undefined)).toBe(true);
+    // Built-in apps already own their fixed rail items and never add a dynamic one.
+    expect(
+      installedRailApps(APP_CATALOG.filter((app) => app.builtIn).map((app) => app.id)),
+    ).toEqual([]);
+  });
+
+  it("finds the catalog app route that owns a pathname regardless of install state", () => {
+    expect(appRouteForPathname("/excalidraw/detail")).toBe("/excalidraw");
+    expect(appRouteForPathname("/apps")).toBeNull();
+    expect(appRouteForPathname("/emails")).toBeNull();
+  });
+
+  it("matches a pathname to the installed rail app that owns it", () => {
+    const installed = ["excalidraw", "infinite-canvas"];
+    expect(installedRailAppForPathname("/excalidraw", installed)?.id).toBe("excalidraw");
+    expect(installedRailAppForPathname("/infinite-canvas/node-1", installed)?.id).toBe(
+      "infinite-canvas",
+    );
+    expect(installedRailAppForPathname("/excalidraw", [])).toBeNull();
+    expect(installedRailAppForPathname("/apps", installed)).toBeNull();
+    expect(installedRailAppForPathname("/excalidrawish", installed)).toBeNull();
   });
 
   it("filters by category and by name, tagline, or publisher", () => {
@@ -63,25 +96,28 @@ describe("app catalog", () => {
     expect(design.length).toBeGreaterThan(0);
     expect(design.every((app) => app.category === "design")).toBe(true);
     expect(filterApps(APP_CATALOG, { query: "", category: null })).toHaveLength(APP_CATALOG.length);
-    expect(filterApps(APP_CATALOG, { query: "RADAR", category: null })).toEqual([
-      expect.objectContaining({ id: "release-radar" }),
-    ]);
+    const canvasMatches = filterApps(APP_CATALOG, { query: "CANVAS", category: null });
+    // Built-in Canvas sorts first; Infinite Canvas is an uninstalled extra.
+    expect(canvasMatches[0]).toEqual(expect.objectContaining({ id: "canvas" }));
+    expect(canvasMatches.map((app) => app.id)).toContain("infinite-canvas");
     expect(filterApps(APP_CATALOG, { query: "Fhra", category: null }).length).toBeGreaterThan(0);
     expect(filterApps(APP_CATALOG, { query: "nothing-matches", category: null })).toEqual([]);
   });
 
   it("filters to installed apps and lists saved extras above uninstalled ones", () => {
+    const uninstalled: CatalogApp = { ...extra, id: "uninstalled-app", name: "Uninstalled App" };
+    const apps = [...APP_CATALOG, extra, uninstalled];
     const installed = [extra.id];
-    const installedOnly = filterApps(APP_CATALOG, {
+    const installedOnly = filterApps(apps, {
       query: "",
       category: null,
       installedOnly: true,
       installedAppIds: installed,
     });
-    expect(installedOnly).toHaveLength(installedAppCount(APP_CATALOG, installed));
+    expect(installedOnly).toHaveLength(installedAppCount(apps, installed));
     expect(installedOnly.every((app) => isAppInstalled(app, installed))).toBe(true);
 
-    const all = filterApps(APP_CATALOG, { query: "", category: null, installedAppIds: installed });
+    const all = filterApps(apps, { query: "", category: null, installedAppIds: installed });
     const savedIndex = all.findIndex((app) => app.id === extra.id);
     const firstUninstalled = all.findIndex((app) => !isAppInstalled(app, installed));
     expect(firstUninstalled).toBeGreaterThan(-1);
@@ -89,17 +125,9 @@ describe("app catalog", () => {
   });
 
   it("only offers themes from installed apps when the filter is on", () => {
-    const builtInThemes = APP_THEMES.filter((theme) => {
-      const app = appById(theme.appId) as CatalogApp;
-      return app.builtIn;
-    });
     expect(availableThemes([])).toHaveLength(APP_THEMES.length);
-    expect(availableThemes([], { installedOnly: true })).toHaveLength(builtInThemes.length);
-    expect(
-      availableThemes([extra.id], { installedOnly: true }).some(
-        (theme) => theme.appId === extra.id,
-      ),
-    ).toBe(true);
+    expect(availableThemes([], { installedOnly: true })).toHaveLength(APP_THEMES.length);
+    expect(availableThemes([extra.id], { installedOnly: true })).toHaveLength(APP_THEMES.length);
   });
 
   it("matches an app theme against a theme pack regardless of hex case", () => {

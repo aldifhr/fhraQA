@@ -149,11 +149,6 @@ describe("buildShortcutSheetSections", () => {
     ).toBe(true);
     expect(
       sections[0]?.entries.some(
-        (entry) => entry.id === "sidebar.activity" && entry.shortcutLabel === "⌥⌘U",
-      ),
-    ).toBe(true);
-    expect(
-      sections[0]?.entries.some(
         (entry) => entry.id === "editor.file.save" && entry.label === "Save file",
       ),
     ).toBe(true);

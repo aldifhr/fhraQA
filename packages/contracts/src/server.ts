@@ -515,6 +515,24 @@ export const ServerGenerateThreadRecapResult = Schema.Struct({
 });
 export type ServerGenerateThreadRecapResult = typeof ServerGenerateThreadRecapResult.Type;
 
+// Generic stateless one-shot text generation. The caller owns the prompt; the
+// server only routes it to the configured text-generation provider, so surfaces
+// like the local mailbox can summarize or draft without opening a chat thread.
+export const ServerGenerateTextInput = Schema.Struct({
+  cwd: TrimmedNonEmptyString,
+  prompt: TrimmedNonEmptyString.check(Schema.isMaxLength(24_000)),
+  codexHomePath: Schema.optional(TrimmedNonEmptyString),
+  providerOptions: Schema.optional(ProviderStartOptions),
+  textGenerationModel: Schema.optional(TrimmedNonEmptyString),
+  textGenerationModelSelection: Schema.optional(ModelSelection),
+});
+export type ServerGenerateTextInput = typeof ServerGenerateTextInput.Type;
+
+export const ServerGenerateTextResult = Schema.Struct({
+  text: Schema.String,
+});
+export type ServerGenerateTextResult = typeof ServerGenerateTextResult.Type;
+
 /** Longest composer suggestion the server returns; longer output is cut at a word boundary. */
 export const COMPOSER_PREDICTION_MAX_CHARS = 320;
 

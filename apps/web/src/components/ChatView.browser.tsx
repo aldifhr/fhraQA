@@ -1,4 +1,4 @@
-import { FEATURE_TOUR_STORAGE_KEY } from "../featureTour/store";
+﻿import { FEATURE_TOUR_STORAGE_KEY } from "../featureTour/store";
 import {
   buildStalePendingRequestFailureDetail,
   pendingRequestInstanceKey,
@@ -26,7 +26,6 @@ import {
   OrchestrationProposedPlanId,
   type OrchestrationReadModel,
   ProjectId,
-  type ProjectAgentOverview,
   type ServerConfig,
   type ServerSettingsPatch,
   type ServerSettingsView,
@@ -65,7 +64,6 @@ import {
   AUTO_SCROLL_BOTTOM_THRESHOLD_PX,
   getScrollContainerDistanceFromBottom,
 } from "../chat-scroll";
-import { useGroupPanelClosedStore } from "../groupPanelClosedStore";
 import { useLatestProjectStore } from "../latestProjectStore";
 import { useProjectEnvironmentStore } from "../projectEnvironmentStore";
 import { useSettingsDialogStore } from "../settingsDialogStore";
@@ -99,7 +97,6 @@ import { useOpenThreadTabsStore } from "../openThreadTabsStore";
 import { resolveSplitViewPaneIdForThread, useSplitViewStore } from "../splitViewStore";
 import { splitViewPaneScopeId } from "../lib/chatPaneScope";
 import { gitQueryKeys } from "../lib/gitReactQuery";
-import { useSpacesUiStore } from "../spacesUiStore";
 import { useRailShellStore } from "../railShellStore";
 import { usePinnedThreadsStore } from "../pinnedThreadsStore";
 import { useStore } from "../store";
@@ -136,7 +133,6 @@ import { getWorkspaceEditorSession } from "../lib/workspaceEditorSession";
 import { resetWsNativeApiForTest } from "../wsNativeApi";
 import { trackWsTurnSettlement } from "../wsTransportEvents";
 import { hasActiveComposerSend, runComposerSendOnce } from "../lib/composerSendOwnership";
-import { useProjectAgentSummariesStore } from "./chat/project/useProjectAgentSummaries";
 import { useThreadDispatchStore } from "../lib/chatDispatchStore";
 import { hasUnseenSnoozeReturn } from "./Sidebar.logic";
 // Pre-transform the compiler-heavy component outside the first case's timeout.
@@ -164,8 +160,6 @@ const PROJECT_ID = "project-1" as ProjectId;
 const TEST_SPACE_ID = SpaceId.makeUnsafe("space-test");
 const OTHER_PROJECT_ID = "project-2" as ProjectId;
 const HOME_PROJECT_ID = "project-home" as ProjectId;
-const STUDIO_PROJECT_ID = "project-studio" as ProjectId;
-const STUDIO_DRAFT_THREAD_ID = "thread-studio-draft" as ThreadId;
 const NOW_ISO = "2026-03-04T12:00:00.000Z";
 const BASE_TIME_MS = Date.parse(NOW_ISO);
 const ATTACHMENT_SVG = "<svg xmlns='http://www.w3.org/2000/svg' width='120' height='300'></svg>";
@@ -189,8 +183,6 @@ interface TestFixture {
   providerStatusesSnapshot: ServerConfig["providers"] | null;
   welcome: WsWelcomePayload;
   gitBranchByCwd: Record<string, string>;
-  projectAgentOverviews: Record<string, unknown>;
-  projectAgentSummariesPending?: boolean;
   connectorProposals: McpConnectorProposal[];
 }
 
@@ -601,7 +593,6 @@ function buildFixture(snapshot: OrchestrationReadModel): TestFixture {
     serverSettings: createBrowserTestServerSettings(NOW_ISO),
     providerStatusesSnapshot: null,
     gitBranchByCwd: {},
-    projectAgentOverviews: {},
     connectorProposals: [],
     welcome: {
       cwd: "/repo/project",
@@ -793,75 +784,6 @@ function withActiveHomeChatThread(snapshot: OrchestrationReadModel): Orchestrati
     threads: snapshotWithHomeProject.threads.map((thread) =>
       thread.id === THREAD_ID ? { ...thread, projectId: HOME_PROJECT_ID } : thread,
     ),
-  };
-}
-
-function withStudioProject(snapshot: OrchestrationReadModel): OrchestrationReadModel {
-  return {
-    ...snapshot,
-    projects: [
-      ...snapshot.projects,
-      {
-        id: STUDIO_PROJECT_ID,
-        kind: "studio",
-        title: "Studio",
-        workspaceRoot: "/Users/tester/Documents/Fhra/Studio",
-        defaultModelSelection: {
-          provider: "codex",
-          model: "gpt-5",
-        },
-        scripts: [],
-        spaceId: TEST_SPACE_ID,
-        createdAt: NOW_ISO,
-        updatedAt: NOW_ISO,
-        deletedAt: null,
-      },
-    ],
-  };
-}
-
-// Shared configured-coordinator fixture for recovery and hub composer tests.
-function createCoordinatorOverview(
-  projectId: ProjectId,
-  coordinatorThreadId: ThreadId,
-): ProjectAgentOverview {
-  return {
-    projectId,
-    configured: true,
-    config: {
-      projectId,
-      coordinatorThreadId,
-      coordinatorName: "Studio lead",
-      coordinatorModelSelection: { provider: "codex", model: "gpt-5" },
-      workerRouting: {
-        modelSelection: { provider: "claudeAgent", model: "claude-opus-4-5" },
-        providerOptions: { claudeAgent: { enableArtifacts: true } },
-        roles: [
-          { id: "cto", label: "CTO", kind: "coordinator", brief: "Routes work." },
-          { id: "designer", label: "Designer", kind: "worker", brief: "Owns layout options." },
-        ],
-      },
-      limits: {
-        maxConcurrentWorkers: 8,
-        maxNewWorkersPerTurn: 8,
-        maxWorkerCreationsPerGoal: 40,
-        maxAutomaticContinuationsPerGoal: 20,
-        maxRepairRoundsPerTask: 2,
-      },
-      captureEnabled: true,
-      enabled: true,
-      automationId: null,
-      revision: 1,
-      createdAt: NOW_ISO,
-      updatedAt: NOW_ISO,
-      disabledAt: null,
-    },
-    linkedProjectIds: [],
-    goal: null,
-    digest: null,
-    blockers: [],
-    recentOutcomes: [],
-    coordinatorStatus: "idle",
   };
 }
 
@@ -1481,14 +1403,6 @@ function resolveWsRpc(body: WsRequestEnvelope["body"]): unknown {
       truncated: false,
     };
   }
-  if (tag === WS_METHODS.projectAgentListTasks) return { tasks: [], nextCursor: null };
-  if (tag === WS_METHODS.projectAgentListActivity) return { activity: [], nextCursor: null };
-  if (tag === WS_METHODS.projectAgentListDocuments) return { documents: [] };
-  if (tag === WS_METHODS.projectAgentListThreadIndex) return { threads: [] };
-  if (tag === WS_METHODS.projectAgentGetOverview) {
-    const projectId = typeof body.projectId === "string" ? body.projectId : "";
-    return fixture.projectAgentOverviews[projectId] ?? {};
-  }
   if (tag === WS_METHODS.terminalOpen) {
     return {
       threadId: typeof body.threadId === "string" ? body.threadId : THREAD_ID,
@@ -1708,10 +1622,6 @@ const worker = setupWorker(
         }
         return;
       }
-      // A slow initial discovery request stays pending without emitting updates or retries.
-      if (method === WS_METHODS.projectAgentListSummaries && fixture.projectAgentSummariesPending) {
-        return;
-      }
       if (
         method === WS_METHODS.subscribeServerSettings ||
         method === WS_METHODS.subscribeServerKeepAwake ||
@@ -1825,7 +1735,7 @@ async function waitForLayout(): Promise<void> {
   await nextFrame();
 }
 
-// Fixture subagents are titled "Subagent …" or "<nickname> task"; neither may reach the sidebar.
+// Fixture subagents are titled "Subagent â€¦" or "<nickname> task"; neither may reach the sidebar.
 function sidebarSubagentRows(): HTMLElement[] {
   return [...document.querySelectorAll<HTMLElement>("[data-thread-item]")].filter((row) =>
     /Subagent|Atlas|Nova/.test(row.textContent ?? ""),
@@ -2964,163 +2874,137 @@ describe("ChatView transcript geometry (full app)", () => {
     },
   );
 
-  it.each(["project", "hub discovery pending"] as const)(
-    "keeps persistent turn failure visible after reopening and admits one manual continuation (%s)",
-    async (surface) => {
-      const previousSummaries = useProjectAgentSummariesStore.getState();
-      onTestFinished(() => useProjectAgentSummariesStore.setState(previousSummaries));
-      const originalConsoleError = console.error;
-      // Stop a passive-effect loop at React's own diagnostic instead of hanging the browser.
-      const consoleError = vi.spyOn(console, "error").mockImplementation((message, ...args) => {
-        if (String(message).includes("Maximum update depth exceeded")) {
-          throw new Error(String(message));
-        }
-        originalConsoleError(message, ...args);
-      });
-      onTestFinished(() => consoleError.mockRestore());
-      const base = createSnapshotForTargetUser({
-        targetMessageId: MessageId.makeUnsafe("history-user"),
-        targetText: "Review the requested pull requests",
-      });
-      const turnId = TurnId.makeUnsafe("failed-turn");
-      const cause = "Selected model is at capacity. Please try a different model.";
-      const snapshot: OrchestrationReadModel = {
-        ...(surface === "hub discovery pending" ? withStudioProject(base) : base),
-        threads: [
-          {
-            ...base.threads[0]!,
-            projectId: surface === "hub discovery pending" ? STUDIO_PROJECT_ID : PROJECT_ID,
-            messages: [
-              ...(surface === "hub discovery pending" ? base.threads[0]!.messages : []),
-              createUserMessage({
-                id: MessageId.makeUnsafe("failure-user"),
-                text: "Review the requested pull requests",
-                offsetSeconds: 140,
+  it("keeps persistent turn failure visible after reopening and admits one manual continuation", async () => {
+    const originalConsoleError = console.error;
+    // Stop a passive-effect loop at React's own diagnostic instead of hanging the browser.
+    const consoleError = vi.spyOn(console, "error").mockImplementation((message, ...args) => {
+      if (String(message).includes("Maximum update depth exceeded")) {
+        throw new Error(String(message));
+      }
+      originalConsoleError(message, ...args);
+    });
+    onTestFinished(() => consoleError.mockRestore());
+    const base = createSnapshotForTargetUser({
+      targetMessageId: MessageId.makeUnsafe("history-user"),
+      targetText: "Review the requested pull requests",
+    });
+    const turnId = TurnId.makeUnsafe("failed-turn");
+    const cause = "Selected model is at capacity. Please try a different model.";
+    const snapshot: OrchestrationReadModel = {
+      ...base,
+      threads: [
+        {
+          ...base.threads[0]!,
+          messages: [
+            createUserMessage({
+              id: MessageId.makeUnsafe("failure-user"),
+              text: "Review the requested pull requests",
+              offsetSeconds: 140,
+            }),
+            {
+              ...createAssistantMessage({
+                id: MessageId.makeUnsafe("progress"),
+                text: "I am checking the pull requests and their conflicts.",
+                offsetSeconds: 143,
               }),
-              {
-                ...createAssistantMessage({
-                  id: MessageId.makeUnsafe("progress"),
-                  text: "I am checking the pull requests and their conflicts.",
-                  offsetSeconds: 143,
-                }),
-                turnId,
-              },
-            ],
-            latestTurn: {
               turnId,
-              state: "error",
-              requestedAt: isoAt(140),
-              startedAt: isoAt(140),
-              completedAt: isoAt(150),
-              assistantMessageId: null,
             },
-            activities: [
-              {
-                id: EventId.makeUnsafe("fatal-error"),
-                turnId,
-                createdAt: isoAt(150),
-                sequence: 1,
-                kind: "runtime.error",
-                tone: "error",
-                summary: "Provider runtime error",
-                payload: { message: cause, class: "provider_error" },
-              },
-              {
-                id: EventId.makeUnsafe("failed-completed"),
-                turnId,
-                createdAt: isoAt(150),
-                sequence: 2,
-                kind: "turn.completed",
-                tone: "error",
-                summary: "Turn failed",
-                payload: { state: "failed", errorMessage: cause },
-              },
-            ],
+          ],
+          latestTurn: {
+            turnId,
+            state: "error",
+            requestedAt: isoAt(140),
+            startedAt: isoAt(140),
+            completedAt: isoAt(150),
+            assistantMessageId: null,
           },
-        ],
-      };
-      const configureFixture = (nextFixture: TestFixture) => {
-        if (surface !== "hub discovery pending") return;
-        nextFixture.welcome = {
-          ...nextFixture.welcome,
-          studioWorkspaceRoot: "/Users/tester/Documents/Fhra/Studio",
-        };
-        const overview = createCoordinatorOverview(STUDIO_PROJECT_ID, THREAD_ID);
-        nextFixture.projectAgentOverviews[STUDIO_PROJECT_ID] = overview;
-        nextFixture.projectAgentSummariesPending = true;
-      };
-      const first = await mountChatView({ viewport: DEFAULT_VIEWPORT, snapshot, configureFixture });
-      try {
-        await expect.element(page.getByText("Task interrupted", { exact: true })).toBeVisible();
-      } finally {
-        await first.cleanup();
-      }
+          activities: [
+            {
+              id: EventId.makeUnsafe("fatal-error"),
+              turnId,
+              createdAt: isoAt(150),
+              sequence: 1,
+              kind: "runtime.error",
+              tone: "error",
+              summary: "Provider runtime error",
+              payload: { message: cause, class: "provider_error" },
+            },
+            {
+              id: EventId.makeUnsafe("failed-completed"),
+              turnId,
+              createdAt: isoAt(150),
+              sequence: 2,
+              kind: "turn.completed",
+              tone: "error",
+              summary: "Turn failed",
+              payload: { state: "failed", errorMessage: cause },
+            },
+          ],
+        },
+      ],
+    };
+    const first = await mountChatView({ viewport: DEFAULT_VIEWPORT, snapshot });
+    try {
+      await expect.element(page.getByText("Task interrupted", { exact: true })).toBeVisible();
+    } finally {
+      await first.cleanup();
+    }
 
-      // Reopening starts a fresh connection while the server still owns the failed turn.
-      resetRetainedThreadDetailSubscriptionsForTests();
-      await resetWsNativeApiForTest();
-      wsRequests.length = 0;
-      const reopened = await mountChatView({
-        viewport: DEFAULT_VIEWPORT,
-        snapshot,
-        configureFixture,
-      });
-      let releaseSend!: () => void;
-      const barrier = new Promise<void>((resolve) => {
-        releaseSend = resolve;
-      });
-      const restoreApi = installDeterministicSendNativeApi({ beforeTurnStart: () => barrier });
-      try {
-        await expect.element(page.getByText("Task interrupted", { exact: true })).toBeVisible();
-        expect(document.querySelectorAll("[data-turn-failure]")).toHaveLength(1);
-        if (surface === "hub discovery pending") {
-          expect(
-            wsRequests.some((request) => request._tag === WS_METHODS.projectAgentListSummaries),
-          ).toBe(true);
-          expect(
-            useProjectAgentSummariesStore.getState().summariesByProjectId.get(STUDIO_PROJECT_ID),
-          ).toBeUndefined();
-        }
-        await page.getByRole("button", { name: "Change model", exact: true }).click();
-        await expect.element(page.getByLabelText("Search models", { exact: true })).toBeVisible();
+    // Reopening starts a fresh connection while the server still owns the failed turn.
+    resetRetainedThreadDetailSubscriptionsForTests();
+    await resetWsNativeApiForTest();
+    wsRequests.length = 0;
+    const reopened = await mountChatView({
+      viewport: DEFAULT_VIEWPORT,
+      snapshot,
+    });
+    let releaseSend!: () => void;
+    const barrier = new Promise<void>((resolve) => {
+      releaseSend = resolve;
+    });
+    const restoreApi = installDeterministicSendNativeApi({ beforeTurnStart: () => barrier });
+    try {
+      await expect.element(page.getByText("Task interrupted", { exact: true })).toBeVisible();
+      expect(document.querySelectorAll("[data-turn-failure]")).toHaveLength(1);
+      await page.getByRole("button", { name: "Change model", exact: true }).click();
+      await expect.element(page.getByLabelText("Search models", { exact: true })).toBeVisible();
+      page
+        .getByLabelText("Search models", { exact: true })
+        .element()
+        .dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      await page.getByRole("button", { name: "Continue task", exact: true }).click();
+      // Exercise a second click before the first dispatch settles.
+      (
         page
-          .getByLabelText("Search models", { exact: true })
-          .element()
-          .dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
-        await page.getByRole("button", { name: "Continue task", exact: true }).click();
-        // Exercise a second click before the first dispatch settles.
-        (
-          page
-            .getByRole("button", { name: "Continue task", exact: true })
-            .element() as HTMLButtonElement
-        ).click();
-        await vi.waitFor(() => {
-          const resumes = wsRequests.filter(
-            (request) =>
-              request._tag === ORCHESTRATION_WS_METHODS.dispatchCommand &&
-              "command" in request &&
-              (request.command as { type?: string }).type === "thread.turn.resume",
-          );
-          expect(resumes).toHaveLength(1);
-          expect(resumes[0]?.command).toMatchObject({ threadId: THREAD_ID });
-        });
-        // The continuation goes to the provider only: no chat message is sent.
-        expect(
-          wsRequests.some(
-            (request) =>
-              request._tag === ORCHESTRATION_WS_METHODS.dispatchCommand &&
-              "command" in request &&
-              (request.command as { type?: string }).type === "thread.turn.start",
-          ),
-        ).toBe(false);
-        expect(document.querySelectorAll("[data-turn-failure]")).toHaveLength(1);
-      } finally {
-        releaseSend();
-        restoreApi();
-        await reopened.cleanup();
-      }
-    },
-  );
+          .getByRole("button", { name: "Continue task", exact: true })
+          .element() as HTMLButtonElement
+      ).click();
+      await vi.waitFor(() => {
+        const resumes = wsRequests.filter(
+          (request) =>
+            request._tag === ORCHESTRATION_WS_METHODS.dispatchCommand &&
+            "command" in request &&
+            (request.command as { type?: string }).type === "thread.turn.resume",
+        );
+        expect(resumes).toHaveLength(1);
+        expect(resumes[0]?.command).toMatchObject({ threadId: THREAD_ID });
+      });
+      // The continuation goes to the provider only: no chat message is sent.
+      expect(
+        wsRequests.some(
+          (request) =>
+            request._tag === ORCHESTRATION_WS_METHODS.dispatchCommand &&
+            "command" in request &&
+            (request.command as { type?: string }).type === "thread.turn.start",
+        ),
+      ).toBe(false);
+      expect(document.querySelectorAll("[data-turn-failure]")).toHaveLength(1);
+    } finally {
+      releaseSend();
+      restoreApi();
+      await reopened.cleanup();
+    }
+  });
 
   it("resumes an interrupted task from the empty composer's send button", async () => {
     const base = createSnapshotForTargetUser({
@@ -3556,7 +3440,7 @@ describe("ChatView transcript geometry (full app)", () => {
       await new Promise((resolve) => setTimeout(resolve, 500));
       expect(document.querySelector("[data-feature-tour]")).toBeNull();
       await page.getByTestId("composer-editor").click();
-      // The app tour lives under Settings › General › Getting started.
+      // The app tour lives under Settings â€º General â€º Getting started.
       useSettingsDialogStore.getState().openSettings({ section: "general" });
       await page.getByRole("button", { name: "Replay tour" }).click();
       await expect
@@ -3899,8 +3783,7 @@ describe("ChatView transcript geometry (full app)", () => {
       targetMessageId: MessageId.makeUnsafe("project-appearance-name"),
       targetText: "Project appearance",
     });
-    // Home lists chats only, so the project block that opens this menu lives in the
-    // Activity view: group by project and right-click the block header.
+    // The Activity view groups by project: right-click its block header to open the menu.
     localStorage.setItem(
       "fhra:sidebar-ui:v1",
       JSON.stringify({ activityViewEnabled: true, activityGroupMode: "project" }),
@@ -4089,7 +3972,6 @@ describe("ChatView transcript geometry (full app)", () => {
 
   it.each([
     { destination: "Home", keepsActivity: true },
-    { destination: "Spaces", keepsActivity: false },
     { destination: "Project", keepsActivity: false },
   ])(
     "keeps Activity=$keepsActivity when selecting rail $destination",
@@ -4129,7 +4011,6 @@ describe("ChatView transcript geometry (full app)", () => {
         }
       } finally {
         await mounted.cleanup();
-        useRailShellStore.getState().closeSpacesProject();
         useRailShellStore.getState().selectPanelItem("home");
       }
     },
@@ -4176,43 +4057,17 @@ describe("ChatView transcript geometry (full app)", () => {
     }
   });
 
-  it("creates a project in the rail Space whose Add project button was clicked", async () => {
-    const currentSpaceId = SpaceId.makeUnsafe("rail-current");
-    const destinationSpaceId = SpaceId.makeUnsafe("rail-destination");
+  it("creates a project from Home", async () => {
     const snapshot = createSnapshotForTargetUser({
       targetMessageId: MessageId.makeUnsafe("rail-create"),
       targetText: "Rail create",
     });
-    useSpacesUiStore.getState().setActiveSpaceId(currentSpaceId);
     const mounted = await mountChatView({
       viewport: DEFAULT_VIEWPORT,
-      snapshot: {
-        ...snapshot,
-        spaces: [currentSpaceId, destinationSpaceId].map((id, index) => ({
-          id,
-          name: index === 0 ? "Current" : "Destination",
-          icon: "bag",
-          sortOrder: index,
-          createdAt: NOW_ISO,
-          updatedAt: NOW_ISO,
-          deletedAt: null,
-        })),
-        projects: snapshot.projects.map((project) => ({ ...project, spaceId: currentSpaceId })),
-      },
+      snapshot,
     });
     try {
-      await page
-        .getByRole("navigation", { name: "Primary" })
-        .getByRole("button", { name: "Spaces", exact: true })
-        .click();
-      const header = await waitForElement(
-        () =>
-          Array.from(document.querySelectorAll<HTMLElement>(".group\\/project-header")).find(
-            (element) => element.textContent?.includes("Destination"),
-          ) ?? null,
-        "Destination Space header missing",
-      );
-      header.querySelector<HTMLButtonElement>('button[aria-label="Add project"]')!.click();
+      await page.getByRole("button", { name: "Add project", exact: true }).click();
       await page.getByLabelText("Project folder path").fill("/repo/rail-created");
       await page.getByRole("button", { name: "Create project", exact: true }).click();
       await vi.waitFor(() => {
@@ -4222,17 +4077,15 @@ describe("ChatView transcript geometry (full app)", () => {
             "command" in request &&
             (request.command as { workspaceRoot?: string })?.workspaceRoot === "/repo/rail-created",
         );
-        expect((request?.command as { spaceId?: string })?.spaceId).toBe(destinationSpaceId);
+        expect(request).toBeDefined();
       });
     } finally {
       await mounted.cleanup();
-      useSpacesUiStore.getState().setActiveSpaceId(null);
-      useRailShellStore.getState().closeSpacesProject();
       useRailShellStore.getState().selectPanelItem("home");
     }
   });
 
-  it("keeps an empty remote project in its Space until the user confirms removal", async () => {
+  it("keeps an empty remote project until the user confirms removal", async () => {
     const destinationSpaceId = SpaceId.makeUnsafe("remote-destination");
     const hostId = "remote-project-owner";
     const projectId = ProjectId.makeUnsafe("remote-created-project");
@@ -4350,18 +4203,7 @@ describe("ChatView transcript geometry (full app)", () => {
         },
         summary: { state: "open", path: "/", projects: [], threads: [] },
       });
-      await page
-        .getByRole("navigation", { name: "Primary" })
-        .getByRole("button", { name: "Spaces", exact: true })
-        .click();
-      const header = await waitForElement(
-        () =>
-          Array.from(document.querySelectorAll<HTMLElement>(".group\\/project-header")).find(
-            (element) => element.textContent?.includes("Remote destination"),
-          ) ?? null,
-        "Remote destination Space header missing",
-      );
-      header.querySelector<HTMLButtonElement>('button[aria-label="Add project"]')!.click();
+      await page.getByRole("button", { name: "Add project", exact: true }).click();
       // The dialog focuses the name field on the next frame, which closes an open picker.
       await expect.element(page.getByRole("textbox", { name: "Project name" })).toHaveFocus();
       await page.getByRole("button", { name: "Project computer: This computer" }).click();
@@ -4381,9 +4223,9 @@ describe("ChatView transcript geometry (full app)", () => {
       updateWorkspaceSession(hostId, {
         summary: { state: "open", path: "/", projects, threads: [] },
       });
-      await vi.waitFor(() => expect(header.parentElement?.textContent).toContain(projectName), {
-        timeout: 2_000,
-      });
+      await expect
+        .element(page.getByRole("button", { name: `${projectName}, Remote test computer` }))
+        .toBeVisible();
       const projectRow = page.getByRole("button", {
         name: `${projectName}, Remote test computer`,
       });
@@ -4436,8 +4278,6 @@ describe("ChatView transcript geometry (full app)", () => {
       });
       await mounted.cleanup();
       removeWorkspaceSession(hostId);
-      useSpacesUiStore.getState().setActiveSpaceId(null);
-      useRailShellStore.getState().closeSpacesProject();
       useRailShellStore.getState().selectPanelItem("home");
     }
   });
@@ -4931,7 +4771,7 @@ describe("ChatView transcript geometry (full app)", () => {
       header: "Question 1",
       // Provider-authored RTL text: the card and the hidden capsule must both resolve
       // direction from the content, not from the app's LTR shell.
-      question: "في أي اتجاه يجب أن تسير الهجرة؟",
+      question: "ÙÙŠ Ø£ÙŠ Ø§ØªØ¬Ø§Ù‡ ÙŠØ¬Ø¨ Ø£Ù† ØªØ³ÙŠØ± Ø§Ù„Ù‡Ø¬Ø±Ø©ØŸ",
       multiSelect: true,
       options: [
         { label: "Choice 1", description: "Forward" },
@@ -6185,7 +6025,7 @@ describe("ChatView transcript geometry (full app)", () => {
       const previousTop = scrollContainer.scrollTop;
       emitWsTransportState("connecting");
       await expect
-        .element(page.getByRole("status").filter({ hasText: "Reconnecting to Fhra…" }), {
+        .element(page.getByRole("status").filter({ hasText: "Reconnecting to Fhraâ€¦" }), {
           timeout: 4000,
         })
         .toBeVisible();
@@ -6193,7 +6033,7 @@ describe("ChatView transcript geometry (full app)", () => {
       expect(Math.abs(scrollContainer.scrollTop - previousTop)).toBeLessThanOrEqual(1);
       emitWsTransportState("open");
       await expect
-        .element(page.getByRole("status").filter({ hasText: "Reconnecting to Fhra…" }))
+        .element(page.getByRole("status").filter({ hasText: "Reconnecting to Fhraâ€¦" }))
         .not.toBeInTheDocument();
       await waitForLayout();
       expect(Math.abs(scrollContainer.scrollTop - previousTop)).toBeLessThanOrEqual(1);
@@ -6596,8 +6436,8 @@ describe("ChatView transcript geometry (full app)", () => {
     }
   });
 
-  // How the transcript gets there — one motion, no bouncing — is covered by
-  // "moves a sent message to its anchor once…"; this guards the outcome: a send
+  // How the transcript gets there â€” one motion, no bouncing â€” is covered by
+  // "moves a sent message to its anchor onceâ€¦"; this guards the outcome: a send
   // from far up the transcript ends pinned at the live edge with focus kept.
   it("re-sticks to the bottom after sending an optimistic user message", async () => {
     const restoreNativeApi = installDeterministicSendNativeApi();
@@ -7003,7 +6843,7 @@ describe("ChatView transcript geometry (full app)", () => {
       // The ordinary loading marker can expire or be absent after navigation.
       useThreadDispatchStore.setState({ threads: {} });
       useComposerDraftStore.getState().setPrompt(THREAD_ID, "Do not duplicate this send");
-      await expect.element(page.getByText("Checking message delivery…")).toBeVisible();
+      await expect.element(page.getByText("Checking message deliveryâ€¦")).toBeVisible();
       const form = document.querySelector<HTMLFormElement>("[data-chat-composer-form='true']")!;
       form.requestSubmit();
       await waitForLayout();
@@ -7013,7 +6853,7 @@ describe("ChatView transcript geometry (full app)", () => {
         ),
       ).toHaveLength(0);
       finishSettlement();
-      await expect.element(page.getByText("Checking message delivery…")).not.toBeInTheDocument();
+      await expect.element(page.getByText("Checking message deliveryâ€¦")).not.toBeInTheDocument();
       const sendButton = await waitForSendButton();
       expect(sendButton.disabled).toBe(false);
     } finally {
@@ -7163,8 +7003,8 @@ describe("ChatView transcript geometry (full app)", () => {
 
   // Regression: the sent message must reach its anchored coordinate in one
   // motion and then stay there for the rest of the turn. The failure this guards
-  // is the message visibly jumping up and down through send → Thinking →
-  // Working → streaming, which is what a fixed-target scroll produces once
+  // is the message visibly jumping up and down through send â†’ Thinking â†’
+  // Working â†’ streaming, which is what a fixed-target scroll produces once
   // the coordinate moves under it (reserve sizing, rows above being remeasured).
   it("moves a sent message to its anchor and handles a long streamed response", async () => {
     const restoreNativeApi = installDeterministicSendNativeApi();
@@ -8054,7 +7894,7 @@ describe("ChatView transcript geometry (full app)", () => {
       const scrollSpy = installImmediateScrollToSpy(scrollContainer);
       restoreScrollTo = scrollSpy.restore;
       // The virtual list's bootstrap initial-scroll session can stay armed
-      // past mount — or re-arm on the next layout change after an abort — and
+      // past mount â€” or re-arm on the next layout change after an abort â€” and
       // dispatches a one-shot correction scroll once its reveal settles. Drive
       // one real transition, then stay quiet so its rAF-driven passes settle
       // without the resolved offset moving; repeat once in case the first
@@ -11068,7 +10908,7 @@ describe("ChatView transcript geometry (full app)", () => {
       // Clear the draft now that the server thread exists (mirrors EventRouter behavior).
       useComposerDraftStore.getState().clearDraftThread(newThreadId);
 
-      // The route should still be on the new thread — not redirected away.
+      // The route should still be on the new thread â€” not redirected away.
       await waitForURL(
         mounted.router,
         (path) => path === newThreadPath,
@@ -11269,544 +11109,6 @@ describe("ChatView transcript geometry (full app)", () => {
     }
   });
 
-  it.each(["/hubs", "/groups", "/studio"])(
-    "lands on the Hubs page from %s without opening or minting a hub chat",
-    async (initialEntry) => {
-      useComposerDraftStore.setState({
-        draftThreadsByThreadId: {
-          [STUDIO_DRAFT_THREAD_ID]: {
-            projectId: STUDIO_PROJECT_ID,
-            createdAt: NOW_ISO,
-            runtimeMode: "full-access",
-            interactionMode: "default",
-            entryPoint: "chat",
-            branch: null,
-            worktreePath: null,
-            envMode: "local",
-          },
-        },
-        projectDraftThreadIdByProjectId: {
-          [STUDIO_PROJECT_ID]: STUDIO_DRAFT_THREAD_ID,
-        },
-      });
-
-      const mounted = await mountChatView({
-        viewport: DEFAULT_VIEWPORT,
-        snapshot: withStudioProject(
-          withHomeChatProject(
-            createSnapshotForTargetUser({
-              targetMessageId: "msg-user-hubs-route-regression" as MessageId,
-              targetText: "projects-side thread",
-            }),
-          ),
-        ),
-        initialEntry,
-        configureFixture: (nextFixture) => {
-          nextFixture.welcome = {
-            ...nextFixture.welcome,
-            homeDir: "/Users/tester",
-            chatWorkspaceRoot: "/Users/tester/Documents/Fhra",
-            studioWorkspaceRoot: "/Users/tester/Documents/Fhra/Studio",
-            groupsWorkspaceRoot: "/Users/tester/Documents/Fhra/Groups",
-          };
-        },
-      });
-
-      try {
-        // The Hubs route is a page now: it neither restores the stored draft nor mints
-        // a chat, so a direct or legacy link cannot displace the user's hub draft.
-        await vi.waitFor(
-          () => {
-            expect(mounted.router.state.location.pathname).toBe("/hubs");
-          },
-          { timeout: 8_000, interval: 16 },
-        );
-        await expect.element(page.getByRole("heading", { name: "Hubs" })).toBeInTheDocument();
-        await expect.element(page.getByRole("button", { name: "Open studio" })).toBeInTheDocument();
-        expect(
-          useComposerDraftStore.getState().getDraftThread(STUDIO_DRAFT_THREAD_ID),
-        ).toMatchObject({ projectId: STUDIO_PROJECT_ID });
-        expect(
-          useComposerDraftStore.getState().projectDraftThreadIdByProjectId[STUDIO_PROJECT_ID],
-        ).toBe(STUDIO_DRAFT_THREAD_ID);
-      } finally {
-        await mounted.cleanup();
-      }
-    },
-  );
-
-  it("coalesces repeated new-chat clicks from a hub chat", async () => {
-    const initialEntry = `/${STUDIO_DRAFT_THREAD_ID}`;
-    useComposerDraftStore.setState({
-      draftThreadsByThreadId: {
-        [STUDIO_DRAFT_THREAD_ID]: {
-          projectId: STUDIO_PROJECT_ID,
-          createdAt: NOW_ISO,
-          runtimeMode: "full-access",
-          interactionMode: "default",
-          entryPoint: "chat",
-          branch: null,
-          worktreePath: null,
-          envMode: "local",
-        },
-      },
-      projectDraftThreadIdByProjectId: {
-        [STUDIO_PROJECT_ID]: STUDIO_DRAFT_THREAD_ID,
-      },
-    });
-
-    const mounted = await mountChatView({
-      viewport: DEFAULT_VIEWPORT,
-      // Keep one non-group server thread in the snapshot. This matches the real failure: Groups
-      // has no persisted chats, while the global missing-thread recovery sees known threads and
-      // immediately redirects a transiently-cleared group draft to the home index.
-      snapshot: withStudioProject(
-        withHomeChatProject(
-          createSnapshotForTargetUser({
-            targetMessageId: "msg-user-studio-draft-regression" as MessageId,
-            targetText: "projects-side thread",
-          }),
-        ),
-      ),
-      initialEntry,
-      configureFixture: (nextFixture) => {
-        nextFixture.welcome = {
-          ...nextFixture.welcome,
-          homeDir: "/Users/tester",
-          chatWorkspaceRoot: "/Users/tester/Documents/Fhra",
-          studioWorkspaceRoot: "/Users/tester/Documents/Fhra/Studio",
-          groupsWorkspaceRoot: "/Users/tester/Documents/Fhra/Groups",
-        };
-      },
-    });
-
-    try {
-      expect(mounted.router.state.location.pathname).toBe(initialEntry);
-      expect(
-        useComposerDraftStore.getState().getDraftThread(STUDIO_DRAFT_THREAD_ID)?.projectId,
-      ).toBe(STUDIO_PROJECT_ID);
-      // Fire the surface-aware new-chat chord twice: on the Groups segment it maps to
-      // the group chat create path, and the second fire must coalesce with the first.
-      await dispatchConfiguredShortcutWhenReady(window, { key: "n", altKey: true });
-      await dispatchConfiguredShortcutWhenReady(window, { key: "n", altKey: true });
-
-      const newThreadPath = await waitForURL(
-        mounted.router,
-        (path) => UUID_ROUTE_RE.test(path),
-        "A fresh hub chat should navigate to a new draft UUID.",
-      );
-      const newThreadId = newThreadPath.slice(1) as ThreadId;
-
-      await vi.waitFor(
-        () => {
-          expect(useComposerDraftStore.getState().getDraftThread(newThreadId)).toMatchObject({
-            projectId: STUDIO_PROJECT_ID,
-            entryPoint: "chat",
-            envMode: "local",
-            branch: null,
-            worktreePath: null,
-            workingDirectory: null,
-          });
-          expect(document.querySelector('[data-testid="workspace-picker-trigger"]')).not.toBeNull();
-          expect(
-            useComposerDraftStore.getState().projectDraftThreadIdByProjectId[HOME_PROJECT_ID],
-          ).toBeUndefined();
-          expect(mounted.router.state.location.pathname).toBe(newThreadPath);
-        },
-        { timeout: 8_000, interval: 16 },
-      );
-
-      await page.getByTestId("workspace-picker-trigger").click();
-      const projectFolderOption = await waitForElement(
-        () =>
-          Array.from(document.querySelectorAll<HTMLElement>('[data-slot="combobox-item"]')).find(
-            (item) => item.textContent?.trim() === "project",
-          ) ?? null,
-        "Unable to find the reference folder option.",
-      );
-      projectFolderOption.click();
-      await vi.waitFor(
-        () => {
-          expect(useComposerDraftStore.getState().getDraftThread(newThreadId)).toMatchObject({
-            projectId: STUDIO_PROJECT_ID,
-            envMode: "local",
-            branch: null,
-            worktreePath: null,
-            workingDirectory: "/repo/project",
-          });
-        },
-        { timeout: 8_000, interval: 16 },
-      );
-
-      // A superseded navigation resolves the older navigate() promise before the newer route has
-      // committed. Give route effects enough time to expose a late Home redirect, then assert the
-      // stable final state and cleanup of the displaced group draft.
-      await new Promise<void>((resolve) => window.setTimeout(resolve, 100));
-      await vi.waitFor(
-        () => {
-          const state = useComposerDraftStore.getState();
-          const studioDraftIds = Object.entries(state.draftThreadsByThreadId)
-            .filter(([, draft]) => draft.projectId === STUDIO_PROJECT_ID)
-            .map(([threadId]) => threadId);
-          expect(mounted.router.state.status).toBe("idle");
-          expect(mounted.router.state.location.pathname).toBe(newThreadPath);
-          expect(state.getDraftThread(STUDIO_DRAFT_THREAD_ID)).toBeNull();
-          expect(studioDraftIds).toEqual([newThreadId]);
-          expect(state.projectDraftThreadIdByProjectId[STUDIO_PROJECT_ID]).toBe(newThreadId);
-          expect(state.projectDraftThreadIdByProjectId[HOME_PROJECT_ID]).toBeUndefined();
-        },
-        { timeout: 8_000, interval: 16 },
-      );
-    } finally {
-      await mounted.cleanup();
-    }
-  });
-
-  it("keeps hub suggestions above the composer as image attachments change", async () => {
-    const previousSummaries = useProjectAgentSummariesStore.getState();
-    const previousClosedPanels = useGroupPanelClosedStore.getState();
-    const snapshot = withStudioProject(
-      createSnapshotForTargetUser({
-        targetMessageId: "msg-hub-welcome" as MessageId,
-        targetText: "Welcome to your Hub",
-      }),
-    );
-    const hubSnapshot = {
-      ...snapshot,
-      threads: snapshot.threads.map((thread) =>
-        thread.id === THREAD_ID
-          ? {
-              ...thread,
-              projectId: STUDIO_PROJECT_ID,
-              messages: [
-                createAssistantMessage({
-                  id: "msg-hub-welcome" as MessageId,
-                  text: "Welcome to your Hub. Connect repositories, set a goal, or add instructions to get started.",
-                  offsetSeconds: 0,
-                }),
-              ],
-            }
-          : thread,
-      ),
-    };
-    const mounted = await mountChatView({
-      viewport: DEFAULT_VIEWPORT,
-      snapshot: hubSnapshot,
-      configureFixture: (nextFixture) => {
-        nextFixture.welcome = {
-          ...nextFixture.welcome,
-          studioWorkspaceRoot: "/Users/tester/Documents/Fhra/Studio",
-        };
-        nextFixture.projectAgentOverviews[STUDIO_PROJECT_ID] = createCoordinatorOverview(
-          STUDIO_PROJECT_ID,
-          THREAD_ID,
-        );
-      },
-    });
-    try {
-      useProjectAgentSummariesStore
-        .getState()
-        .applyOverview(fixture.projectAgentOverviews[STUDIO_PROJECT_ID] as ProjectAgentOverview);
-      await page.getByRole("button", { name: "Close hub panel", exact: true }).click();
-      for (const viewport of [DEFAULT_VIEWPORT, { name: "narrow", width: 480, height: 640 }]) {
-        await mounted.setViewport(viewport);
-        for (const count of [0, 4]) {
-          useComposerDraftStore.getState().clearComposerContent(THREAD_ID);
-          for (let index = 0; index < count; index += 1) {
-            useComposerDraftStore.getState().addImage(
-              THREAD_ID,
-              createComposerImage({
-                id: `hub-image-${index}`,
-                name: `reference-${index + 1}.png`,
-                previewUrl: `data:image/svg+xml,${encodeURIComponent(ATTACHMENT_SVG)}`,
-              }),
-            );
-          }
-          await vi.waitFor(() => {
-            expect(document.querySelectorAll('img[alt^="reference-"]')).toHaveLength(count);
-            const surface = document.querySelector(".chat-composer-surface")!;
-            const top = surface.getBoundingClientRect().top;
-            for (const label of ["Connect repositories", "Add a goal", "Write instructions"]) {
-              const button = [...document.querySelectorAll("button")].find(
-                (node) => node.textContent === label,
-              );
-              expect(button).toBeDefined();
-              const rect = button!.getBoundingClientRect();
-              expect(rect.top).toBeGreaterThanOrEqual(0);
-              expect(rect.bottom).toBeLessThanOrEqual(top - 4);
-              expect(
-                button!.contains(
-                  document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2),
-                ),
-              ).toBe(true);
-            }
-          });
-          if (count === 4) {
-            for (const label of ["Connect repositories", "Add a goal", "Write instructions"]) {
-              const button = page.getByRole("button", { name: label, exact: true });
-              (button.element() as HTMLButtonElement).focus();
-              expect(document.activeElement).toBe(button.element());
-              if (label === "Connect repositories") await button.click();
-              else await userEvent.keyboard("{Enter}");
-              await expect.element(page.getByRole("dialog")).toBeVisible();
-              await userEvent.keyboard("{Escape}");
-              await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
-            }
-          }
-        }
-      }
-    } finally {
-      await mounted.cleanup();
-      useProjectAgentSummariesStore.setState(previousSummaries);
-      useGroupPanelClosedStore.setState(previousClosedPanels);
-    }
-  });
-
-  it("autocompletes a Hub worker role as a literal @Role mention", async () => {
-    const previousSummaries = useProjectAgentSummariesStore.getState();
-    const snapshot = withStudioProject(
-      createSnapshotForTargetUser({
-        targetMessageId: "msg-hub-role" as MessageId,
-        targetText: "Route this to a role",
-      }),
-    );
-    const hubSnapshot = {
-      ...snapshot,
-      threads: snapshot.threads.map((thread) =>
-        thread.id === THREAD_ID ? { ...thread, projectId: STUDIO_PROJECT_ID } : thread,
-      ),
-    };
-    const mounted = await mountChatView({
-      viewport: DEFAULT_VIEWPORT,
-      snapshot: hubSnapshot,
-      configureFixture: (nextFixture) => {
-        nextFixture.welcome = {
-          ...nextFixture.welcome,
-          studioWorkspaceRoot: "/Users/tester/Documents/Fhra/Studio",
-        };
-        nextFixture.projectAgentOverviews[STUDIO_PROJECT_ID] = createCoordinatorOverview(
-          STUDIO_PROJECT_ID,
-          THREAD_ID,
-        );
-      },
-    });
-    try {
-      useProjectAgentSummariesStore
-        .getState()
-        .applyOverview(fixture.projectAgentOverviews[STUDIO_PROJECT_ID] as ProjectAgentOverview);
-      const editor = await waitForComposerEditor();
-      editor.focus();
-      await userEvent.keyboard("@des");
-      await expect.element(page.getByText("@Designer", { exact: true })).toBeVisible();
-      // The coordinator role is not a routing target.
-      await expect.element(page.getByText("@CTO", { exact: true })).not.toBeInTheDocument();
-      await page.getByText("@Designer", { exact: true }).click();
-      await vi.waitFor(() => {
-        expect(useComposerDraftStore.getState().draftsByThreadId[THREAD_ID]?.prompt).toBe(
-          "@Designer ",
-        );
-      });
-    } finally {
-      await mounted.cleanup();
-      useProjectAgentSummariesStore.setState(previousSummaries);
-    }
-  });
-
-  it("seeds a fresh hub chat draft from the hub's workerRouting", async () => {
-    useComposerDraftStore.setState({
-      draftThreadsByThreadId: {
-        [STUDIO_DRAFT_THREAD_ID]: {
-          projectId: STUDIO_PROJECT_ID,
-          createdAt: NOW_ISO,
-          runtimeMode: "full-access",
-          interactionMode: "default",
-          entryPoint: "chat",
-          branch: null,
-          worktreePath: null,
-          envMode: "local",
-        },
-      },
-      projectDraftThreadIdByProjectId: {
-        [STUDIO_PROJECT_ID]: STUDIO_DRAFT_THREAD_ID,
-      },
-    });
-
-    const mounted = await mountChatView({
-      viewport: DEFAULT_VIEWPORT,
-      snapshot: withStudioProject(
-        withHomeChatProject(
-          createSnapshotForTargetUser({
-            targetMessageId: "msg-user-group-routing" as MessageId,
-            targetText: "projects-side thread",
-          }),
-        ),
-      ),
-      initialEntry: `/${STUDIO_DRAFT_THREAD_ID}`,
-      configureFixture: (nextFixture) => {
-        nextFixture.welcome = {
-          ...nextFixture.welcome,
-          homeDir: "/Users/tester",
-          chatWorkspaceRoot: "/Users/tester/Documents/Fhra",
-          studioWorkspaceRoot: "/Users/tester/Documents/Fhra/Studio",
-        };
-        nextFixture.projectAgentOverviews[STUDIO_PROJECT_ID] = createCoordinatorOverview(
-          STUDIO_PROJECT_ID,
-          ThreadId.makeUnsafe("thread-studio-coordinator"),
-        );
-      },
-    });
-
-    try {
-      await dispatchConfiguredShortcutWhenReady(window, { key: "n", altKey: true });
-
-      const newThreadPath = await waitForURL(
-        mounted.router,
-        (path) => UUID_ROUTE_RE.test(path),
-        "A fresh hub chat should navigate to a new draft UUID.",
-      );
-      const newThreadId = newThreadPath.slice(1) as ThreadId;
-
-      // The group's coordinator workerRouting beats the app-level sticky/default
-      // selection: the fresh draft dispatches on the group's configured provider.
-      await vi.waitFor(
-        () => {
-          const draft = useComposerDraftStore.getState().draftsByThreadId[newThreadId];
-          expect(draft?.activeProvider).toBe("claudeAgent");
-          expect(draft?.modelSelectionByProvider.claudeAgent?.model).toBe("claude-opus-4-5");
-          expect(draft?.providerOptionsForDispatch).toEqual({
-            claudeAgent: { enableArtifacts: true },
-          });
-          expect(useComposerDraftStore.getState().getDraftThread(newThreadId)?.projectId).toBe(
-            STUDIO_PROJECT_ID,
-          );
-        },
-        { timeout: 8_000, interval: 16 },
-      );
-    } finally {
-      await mounted.cleanup();
-    }
-  });
-
-  it("keeps a hub thread open when the Hubs section is hidden", async () => {
-    localStorage.setItem("fhra:app-settings:v1", JSON.stringify({ showGroupsSection: false }));
-    const groupProjectId = "project-group-alpha" as ProjectId;
-    const snapshot = createSnapshotForTargetUser({
-      targetMessageId: "msg-group-thread-hidden-tab" as MessageId,
-      targetText: "hub thread",
-    });
-    const groupSnapshot: OrchestrationReadModel = {
-      ...snapshot,
-      projects: [
-        ...snapshot.projects,
-        {
-          id: groupProjectId,
-          kind: "group",
-          title: "Team Alpha",
-          workspaceRoot: "/Users/tester/Groups/team-alpha",
-          defaultModelSelection: { provider: "codex", model: "gpt-5" },
-          scripts: [],
-          spaceId: TEST_SPACE_ID,
-          createdAt: NOW_ISO,
-          updatedAt: NOW_ISO,
-          deletedAt: null,
-        },
-      ],
-      threads: snapshot.threads.map((thread) =>
-        thread.id === THREAD_ID ? Object.assign({}, thread, { projectId: groupProjectId }) : thread,
-      ),
-    };
-
-    const mounted = await mountChatView({
-      viewport: DEFAULT_VIEWPORT,
-      snapshot: groupSnapshot,
-      initialEntry: `/${THREAD_ID}`,
-      configureFixture: (nextFixture) => {
-        nextFixture.welcome = {
-          ...nextFixture.welcome,
-          homeDir: "/Users/tester",
-          chatWorkspaceRoot: "/Users/tester/Documents/Fhra",
-          studioWorkspaceRoot: "/Users/tester/Documents/Fhra/Studio",
-          groupsWorkspaceRoot: "/Users/tester/Groups",
-        };
-      },
-    });
-    try {
-      // The hidden-section guard belongs to the /hubs route alone: a hub
-      // thread opened from search, split view, or a link stays on its route.
-      await new Promise<void>((resolve) => window.setTimeout(resolve, 400));
-      await vi.waitFor(
-        () => {
-          expect(mounted.router.state.status).toBe("idle");
-          expect(mounted.router.state.location.pathname).toBe(`/${THREAD_ID}`);
-        },
-        { timeout: 8_000, interval: 16 },
-      );
-      await expect.element(page.getByRole("navigation", { name: "Open threads" })).toBeVisible();
-    } finally {
-      await mounted.cleanup();
-    }
-  });
-
-  it("lands on the Hubs list when a hub's coordinator chat is deleted", async () => {
-    const groupProjectId = "project-group-alpha" as ProjectId;
-    const snapshot = createSnapshotForTargetUser({
-      targetMessageId: "msg-hub-coordinator-deleted" as MessageId,
-      targetText: "hub coordinator chat",
-    });
-    const groupSnapshot: OrchestrationReadModel = {
-      ...snapshot,
-      projects: [
-        ...snapshot.projects,
-        {
-          id: groupProjectId,
-          kind: "group",
-          title: "Team Alpha",
-          workspaceRoot: "/Users/tester/Groups/team-alpha",
-          defaultModelSelection: { provider: "codex", model: "gpt-5" },
-          scripts: [],
-          spaceId: TEST_SPACE_ID,
-          createdAt: NOW_ISO,
-          updatedAt: NOW_ISO,
-          deletedAt: null,
-        },
-      ],
-      threads: snapshot.threads.map((thread) =>
-        thread.id === THREAD_ID ? Object.assign({}, thread, { projectId: groupProjectId }) : thread,
-      ),
-    };
-    const mounted = await mountChatView({
-      viewport: DEFAULT_VIEWPORT,
-      snapshot: groupSnapshot,
-      initialEntry: `/hub/${groupProjectId}`,
-      configureFixture: (nextFixture) => {
-        nextFixture.welcome = {
-          ...nextFixture.welcome,
-          homeDir: "/Users/tester",
-          chatWorkspaceRoot: "/Users/tester/Documents/Fhra",
-          studioWorkspaceRoot: "/Users/tester/Documents/Fhra/Studio",
-          groupsWorkspaceRoot: "/Users/tester/Groups",
-        };
-        nextFixture.projectAgentOverviews[groupProjectId] = createCoordinatorOverview(
-          groupProjectId,
-          THREAD_ID,
-        );
-      },
-    });
-    try {
-      // Deleting a hub project clears its threads before the project row, so the
-      // missing-thread fallback owns the landing route: the Hubs list, not Home.
-      useStore.getState().removeDeletedThreadFromClientState(THREAD_ID);
-      await waitForURL(
-        mounted.router,
-        (path) => path === "/hubs",
-        "A hub route whose coordinator chat is deleted should land on the Hubs list.",
-      );
-      await expect.element(page.getByRole("heading", { name: "Hubs" })).toBeInTheDocument();
-    } finally {
-      await mounted.cleanup();
-    }
-  });
-
   it("can detach an empty project draft back to a normal chat before first send", async () => {
     const mounted = await mountChatView({
       viewport: DEFAULT_VIEWPORT,
@@ -11900,7 +11202,7 @@ describe("ChatView transcript geometry (full app)", () => {
 
     const mounted = await mountChatView({
       viewport: DEFAULT_VIEWPORT,
-      snapshot: withStudioProject(withHomeChatProject(createDraftOnlySnapshot())),
+      snapshot: withHomeChatProject(createDraftOnlySnapshot()),
       configureFixture: (nextFixture) => {
         nextFixture.welcome = {
           ...nextFixture.welcome,
@@ -12265,168 +11567,6 @@ describe("ChatView transcript geometry (full app)", () => {
       await expect.element(page.getByTestId("composer-editor")).toBeInTheDocument();
     } finally {
       navigateSpy.mockRestore();
-      if (previousNativeApi) {
-        Object.defineProperty(window, "nativeApi", {
-          configurable: true,
-          value: previousNativeApi,
-        });
-      } else {
-        Reflect.deleteProperty(window, "nativeApi");
-      }
-      await mounted.cleanup();
-    }
-  });
-
-  it("creates a Space inline from the Create Project dialog and files the project into it", async () => {
-    const mounted = await mountChatView({
-      viewport: DEFAULT_VIEWPORT,
-      snapshot: createSnapshotForTargetUser({
-        targetMessageId: "msg-user-create-project-inline-space" as MessageId,
-        targetText: "create project inline space",
-      }),
-    });
-
-    const findDispatchedCommand = (
-      type: string,
-      matches: (command: Record<string, unknown>) => boolean,
-    ) =>
-      wsRequests
-        .map(readDispatchedCommand)
-        .find((command) => command?.type === type && matches(command));
-
-    try {
-      await page.getByRole("button", { name: "Add project", exact: true }).click();
-      await expect
-        .element(page.getByRole("heading", { name: "Create project" }))
-        .toBeInTheDocument();
-
-      await page.getByRole("button", { name: "New space", exact: true }).click();
-      await expect.element(page.getByRole("heading", { name: "New space" })).toBeInTheDocument();
-      await page.getByLabelText("Name", { exact: true }).fill("Focus");
-      await page.getByRole("button", { name: "Create space", exact: true }).click();
-
-      // The nested editor closes, the space.create command is dispatched, and
-      // the fresh space is preselected as the project's destination.
-      await expect
-        .element(page.getByRole("heading", { name: "New space" }))
-        .not.toBeInTheDocument();
-      let createdSpaceId: unknown;
-      await vi.waitFor(
-        () => {
-          const spaceCreateCommand = findDispatchedCommand(
-            "space.create",
-            (command) => command.name === "Focus",
-          );
-          expect(spaceCreateCommand).toBeDefined();
-          createdSpaceId = spaceCreateCommand?.spaceId;
-        },
-        { timeout: 8_000, interval: 16 },
-      );
-      await expect.element(page.getByText("Focus", { exact: true }).first()).toBeInTheDocument();
-
-      await page.getByLabelText("Project folder path").fill("/repo/spaced-project");
-      await page.getByRole("button", { name: "Create project", exact: true }).click();
-
-      await vi.waitFor(
-        () => {
-          const projectCreateCommand = findDispatchedCommand(
-            "project.create",
-            (command) => command.workspaceRoot === "/repo/spaced-project",
-          );
-          expect(projectCreateCommand).toBeDefined();
-          expect(projectCreateCommand?.spaceId).toBe(createdSpaceId);
-        },
-        { timeout: 8_000, interval: 16 },
-      );
-    } finally {
-      await mounted.cleanup();
-    }
-  });
-
-  it("rolls back the provisional Space when project creation fails", async () => {
-    const currentSpaceId = SpaceId.makeUnsafe("space-current");
-    const destinationSpaceId = SpaceId.makeUnsafe("space-destination");
-    const baseSnapshot = createSnapshotForTargetUser({
-      targetMessageId: "msg-user-create-project-space-rollback" as MessageId,
-      targetText: "create project space rollback",
-    });
-    useSpacesUiStore.getState().setActiveSpaceId(currentSpaceId);
-    const mounted = await mountChatView({
-      viewport: DEFAULT_VIEWPORT,
-      snapshot: {
-        ...baseSnapshot,
-        spaces: [
-          {
-            id: currentSpaceId,
-            name: "Current",
-            icon: "bag",
-            sortOrder: 0,
-            createdAt: NOW_ISO,
-            updatedAt: NOW_ISO,
-            deletedAt: null,
-          },
-          {
-            id: destinationSpaceId,
-            name: "Destination",
-            icon: "target",
-            sortOrder: 1,
-            createdAt: NOW_ISO,
-            updatedAt: NOW_ISO,
-            deletedAt: null,
-          },
-        ],
-        projects: baseSnapshot.projects.map((project) => ({
-          ...project,
-          spaceId: currentSpaceId,
-        })),
-      },
-    });
-    const previousNativeApi = window.nativeApi;
-    const wsNativeApi = readNativeApi();
-    expect(wsNativeApi).toBeDefined();
-    Object.defineProperty(window, "nativeApi", {
-      configurable: true,
-      value: {
-        ...wsNativeApi,
-        orchestration: {
-          ...wsNativeApi?.orchestration,
-          dispatchCommand: vi.fn(async () => {
-            throw new Error("Project creation failed for test.");
-          }),
-        },
-      },
-    });
-
-    try {
-      await page.getByRole("button", { name: "Add project", exact: true }).click();
-      await page.getByLabelText("Project folder path").fill("/repo/failing-project");
-      const spaceTrigger = await waitForElement(
-        () =>
-          document.querySelector<HTMLButtonElement>(
-            '[data-slot="dialog-popup"] [data-slot="select-trigger"]',
-          ),
-        "Unable to find the Create Project Space selector.",
-      );
-      spaceTrigger.click();
-      const destinationOption = await waitForElement(
-        () =>
-          Array.from(document.querySelectorAll<HTMLElement>('[data-slot="select-item"]')).find(
-            (item) => item.textContent?.trim() === "Destination",
-          ) ?? null,
-        "Unable to find the destination Space option.",
-      );
-      destinationOption.click();
-      await page.getByRole("button", { name: "Create project", exact: true }).click();
-
-      await expect
-        .element(page.getByRole("alert"))
-        .toHaveTextContent("Project creation failed for test.");
-      expect(useSpacesUiStore.getState().activeSpaceId).toBe(currentSpaceId);
-      await expect
-        .element(page.getByRole("heading", { name: "Create project" }))
-        .toBeInTheDocument();
-    } finally {
-      useSpacesUiStore.getState().setActiveSpaceId(null);
       if (previousNativeApi) {
         Object.defineProperty(window, "nativeApi", {
           configurable: true,
@@ -13008,7 +12148,7 @@ describe("ChatView transcript geometry (full app)", () => {
       if (reusesDraft) expect(targetId).toBe(OTHER_THREAD_ID);
       else expect(targetId).not.toBe(OTHER_THREAD_ID);
       // A reopened draft keeps the workspace it already had. A new chat takes the project's
-      // environment — its saved local/worktree choice and the branch its checkout is on —
+      // environment â€” its saved local/worktree choice and the branch its checkout is on â€”
       // and never the worktree of the chat on screen.
       await vi.waitFor(() =>
         expect(useComposerDraftStore.getState().getDraftThread(targetId)).toMatchObject({
@@ -13736,13 +12876,11 @@ describe("ChatView transcript geometry (full app)", () => {
     const mounted = await mountChatView({
       viewport: DEFAULT_VIEWPORT,
       snapshot: withProjectScripts(
-        withStudioProject(
-          withHomeChatProject(
-            createSnapshotForTargetUser({
-              targetMessageId: "msg-user-new-worktree-setup-action-test" as MessageId,
-              targetText: "new worktree setup action test",
-            }),
-          ),
+        withHomeChatProject(
+          createSnapshotForTargetUser({
+            targetMessageId: "msg-user-new-worktree-setup-action-test" as MessageId,
+            targetText: "new worktree setup action test",
+          }),
         ),
         [
           {
@@ -14194,7 +13332,7 @@ describe("ChatView transcript geometry (full app)", () => {
         { timeout: 8_000, interval: 16 },
       );
 
-      // Come back via "New chat" — must return to the SAME draft thread with the draft intact
+      // Come back via "New chat" â€” must return to the SAME draft thread with the draft intact
       const newChatButtonAgain = page.getByLabelText("Open new chat home");
       await expect.element(newChatButtonAgain).toBeInTheDocument();
       await newChatButtonAgain.click();
@@ -16092,7 +15230,7 @@ describe("ChatView transcript geometry (full app)", () => {
 
       await runSlashCommand("/debug");
       await vi.waitFor(() => expect(readInteractionMode()).toBe("debug"));
-      const debugBadge = page.getByTitle("Debug mode — click to return to normal build mode");
+      const debugBadge = page.getByTitle("Debug mode â€” click to return to normal build mode");
       await expect.element(debugBadge).toBeInTheDocument();
       await debugBadge.click();
       await vi.waitFor(() => expect(readInteractionMode()).toBe("default"));
@@ -16709,7 +15847,7 @@ describe("ChatView transcript geometry (full app)", () => {
   });
 
   // Opening a thread whose turns finished long ago must present them already
-  // folded. Replaying the fold — mounting every tool row and easing it closed —
+  // folded. Replaying the fold â€” mounting every tool row and easing it closed â€”
   // is a pure cost on open: it rebuilds the whole turn's DOM twice and drags the
   // transcript height (and the scroll offset with it) up and down before it
   // settles on exactly the layout the first paint could have had.

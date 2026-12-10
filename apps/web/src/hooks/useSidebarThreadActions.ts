@@ -16,17 +16,12 @@ import {
   getFallbackThreadIdAfterDelete,
   getFallbackThreadIdAfterSnooze,
   derivePinnedThreadIdsForSidebar,
-  excludeHiddenProjectAgentCoordinatorThreads,
   isLatestPinnedThreadMutation,
 } from "../components/Sidebar.logic";
 import {
   isThreadSettledForActivity,
   resolveActivityRecencyMs,
 } from "../components/SidebarActivityView.logic";
-import {
-  coordinatorThreadIdSet,
-  useProjectAgentSummariesStore,
-} from "../components/chat/project/useProjectAgentSummaries";
 import { toastManager } from "../components/ui/toast";
 import {
   showUndoToast,
@@ -37,7 +32,6 @@ import { releaseOrphanedWorktreeAfterArchive } from "../lib/archiveThreadWorktre
 import { threadNounForThreadId } from "../lib/threadNoun";
 import { reconcileDeletedThreadsFromClient } from "../lib/deletedThreadClientReconciliation";
 import { gitRemoveWorktreeMutationOptions } from "../lib/gitReactQuery";
-import { reconcilePendingProjectSpaceMoves } from "../lib/spaces";
 import {
   archiveThreadFromClient,
   isThreadAlreadyUnarchivedError,
@@ -72,7 +66,7 @@ import { getThreadFromState } from "../threadDerivation";
 import { useThreadSelectionStore } from "../threadSelectionStore";
 import type { Project, SidebarThreadSummary } from "../types";
 import { t, useTranslation } from "~/i18n";
-import { useSettingsDialogStore } from "../settingsDialogStore";
+import { useSidebarArchivedSectionStore } from "../sidebarArchivedSectionStore";
 
 /**
  * How long a confirmed settle override may outlive its projection push. Well
@@ -106,9 +100,6 @@ interface DeleteProjectThreadsOptions {
   readonly showResultToast?: boolean;
   readonly worktreeCleanupMode?: "prompt" | "skip";
 }
-
-const hiddenCoordinatorThreadIds = () =>
-  coordinatorThreadIdSet(useProjectAgentSummariesStore.getState().summariesByProjectId.values());
 
 export function useSidebarThreadActions(input: {
   readonly activeSplitView: SplitView | null | undefined;
@@ -342,24 +333,20 @@ export function useSidebarThreadActions(input: {
       routeVersionAtDispatch: number | null,
       excludedThreadIds?: ReadonlySet<ThreadId>,
     ) => {
-      // A preceding Space move can be durable before its membership reaches this window.
       const beforeRefresh = closeNavigationInputRef.current;
       if (
         beforeRefresh.routeThreadId !== threadId ||
         beforeRefresh.routeVersion !== routeVersionAtDispatch
       )
         return;
-      if (beforeRefresh.filterThreadsToActiveSpace && !(await reconcilePendingProjectSpaceMoves()))
-        return;
       // Read after the command is accepted: a newer route or thread list wins.
       const current = closeNavigationInputRef.current;
       if (current.routeThreadId !== threadId || current.routeVersion !== routeVersionAtDispatch)
         return;
       const shellSnapshotSequence = useStore.getState().shellSnapshotSequence ?? 0;
-      const fallbackThread = excludeHiddenProjectAgentCoordinatorThreads(
+      const fallbackThread = (
         current.filterThreadsToActiveSpace?.(current.sidebarTreeThreads) ??
-          current.sidebarTreeThreads,
-        hiddenCoordinatorThreadIds(),
+        current.sidebarTreeThreads
       )
         .filter((thread) => {
           const archiveSequence = acceptedArchiveSequenceByThreadIdRef.current.get(thread.id);
@@ -535,7 +522,6 @@ export function useSidebarThreadActions(input: {
           },
         });
         if (routeVersionAtDispatch === null) return;
-        if (filterThreadsToActiveSpace && !(await reconcilePendingProjectSpaceMoves())) return;
         // A split opening or an away-and-back visit is newer navigation too.
         const currentNavigation = closeNavigationInputRef.current;
         if (
@@ -546,10 +532,9 @@ export function useSidebarThreadActions(input: {
         )
           return;
         const fallbackThreadId = getFallbackThreadIdAfterSnooze({
-          threads: excludeHiddenProjectAgentCoordinatorThreads(
+          threads: (
             currentNavigation.filterThreadsToActiveSpace?.(currentNavigation.sidebarTreeThreads) ??
-              currentNavigation.sidebarTreeThreads,
-            hiddenCoordinatorThreadIds(),
+            currentNavigation.sidebarTreeThreads
           ).filter((thread) => !thread.parentThreadId),
           snoozedThreadId: threadId,
         });
@@ -933,7 +918,7 @@ export function useSidebarThreadActions(input: {
                 returnToThreadOnUndo: options?.returnToThreadOnUndo === true,
               }),
             onViewArchived: () => {
-              useSettingsDialogStore.getState().openSettings({ section: "archived" });
+              useSidebarArchivedSectionStore.getState().open();
             },
           },
         },
@@ -1006,11 +991,8 @@ export function useSidebarThreadActions(input: {
       const api = readNativeApi();
       const project = projectById.get(projectId);
       if (!api || !project) return;
-      const projectThreads = excludeHiddenProjectAgentCoordinatorThreads(
-        sidebarThreads.filter(
-          (thread) => thread.projectId === projectId && thread.archivedAt == null,
-        ),
-        hiddenCoordinatorThreadIds(),
+      const projectThreads = sidebarThreads.filter(
+        (thread) => thread.projectId === projectId && thread.archivedAt == null,
       );
       if (projectThreads.length === 0) {
         toastManager.add({
@@ -1086,10 +1068,7 @@ export function useSidebarThreadActions(input: {
       const project = projectById.get(projectId);
       if (!api || !project) return null;
       const allProjectThreads = sidebarThreads.filter((thread) => thread.projectId === projectId);
-      const visibleProjectThreads = excludeHiddenProjectAgentCoordinatorThreads(
-        allProjectThreads,
-        hiddenCoordinatorThreadIds(),
-      );
+      const visibleProjectThreads = allProjectThreads;
       const deletingWholeProject = options?.confirmMessage === null;
       const projectThreads = deletingWholeProject ? allProjectThreads : visibleProjectThreads;
       if (visibleProjectThreads.length === 0 && !deletingWholeProject) {

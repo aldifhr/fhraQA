@@ -1,7 +1,6 @@
 import { type AutomationStreamEvent } from "@fhra/contracts";
 import { Cause, Duration, Effect, Layer, Queue, Stream } from "effect";
 
-import { isServerGroupsEnabled } from "../../projectAgent/groupsBetaGate.ts";
 import { AutomationRepository } from "../../persistence/Services/AutomationRepository.ts";
 import { AutomationService } from "../Services/AutomationService.ts";
 import {
@@ -51,7 +50,7 @@ export const makeAutomationSchedulerLive = (options?: AutomationSchedulerLiveOpt
         automationRepository
           .getEarliestNextRunAt({
             now: new Date().toISOString(),
-            excludeProjectManaged: !isServerGroupsEnabled(),
+            excludeProjectManaged: true,
           })
           .pipe(
             Effect.map((nextRunAt) => {

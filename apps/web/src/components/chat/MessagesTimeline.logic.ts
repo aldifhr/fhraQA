@@ -143,7 +143,11 @@ export interface WorkEntryRenderPlanChunk {
 // Codex reasoning travels with the calls without contributing to tool counts.
 export function planWorkEntryRenderChunks(
   entries: ReadonlyArray<WorkLogEntry>,
+  options: { groupToolCalls?: boolean } = {},
 ): WorkEntryRenderPlanChunk[] {
+  if (options.groupToolCalls === false) {
+    return entries.map((entry) => ({ id: entry.id, entries: [entry], summary: null }));
+  }
   return chunkWorkEntries(entries).map((chunk) =>
     chunk.kind === "item"
       ? { id: chunk.id, entries: [chunk.entry], summary: null }
@@ -2548,6 +2552,52 @@ export function collectInlineVisuals(
     }
   }
   return visuals;
+}
+
+/**
+ * Rewrite thread citations in coordinator-style recap text as `thread://` markdown
+ * links. Targets may be thread ids or titles, raw or %-encoded, and bare ids in the
+ * prose are linked too.
+ */
+export function rewriteThreadIdsAsMarkdownLinks(
+  text: string,
+  threads: ReadonlyArray<{ readonly id: string; readonly title: string }>,
+): string {
+  if (text.length === 0) return text;
+  let next = text;
+  const threadByKey = new Map<string, { id: string; title: string }>();
+  for (const thread of threads) {
+    threadByKey.set(thread.id.toLowerCase(), thread);
+    const title = thread.title.trim();
+    if (title.length > 0) threadByKey.set(title.toLowerCase(), thread);
+  }
+  next = next.replace(
+    /\[([^\]]+)\]\(fhra:\/\/thread\/([^)\s]+(?:\s[^)\s]+)*)\)/g,
+    (match, label: string, target: string) => {
+      let decoded = target;
+      try {
+        decoded = decodeURIComponent(target).trim();
+      } catch {
+        // Malformed %-encoding: keep the raw target.
+      }
+      const thread = threadByKey.get(decoded.toLowerCase());
+      return thread
+        ? `[${label}](thread://${thread.id})`
+        : `[${label}](fhra://thread/${encodeURIComponent(decoded)})`;
+    },
+  );
+  for (const thread of threads) {
+    const escapedId = thread.id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const label = thread.title.trim().length > 0 ? thread.title.trim() : "Thread";
+    const markdownLink = `[${label}](thread://${thread.id})`;
+    next = next.replace(
+      new RegExp(`\\[([^\\]]+)\\]\\(thread://${escapedId}\\)`, "g"),
+      markdownLink,
+    );
+    next = next.replace(new RegExp(`thread://${escapedId}(?!\\))`, "g"), markdownLink);
+    next = next.replace(new RegExp(`(?<!\\[|thread://)\\b${escapedId}\\b`, "g"), markdownLink);
+  }
+  return next;
 }
 
 /** Only the last visible assistant reply in the publishing turn can place its visual. */

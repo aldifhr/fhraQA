@@ -1,5 +1,4 @@
 import type {
-  HubRole,
   McpConnector,
   ProjectEntry,
   ProviderAgentDescriptor,
@@ -56,25 +55,6 @@ export type SearchableModelOption = {
   searchProvider: string;
   searchUpstreamProvider: string;
 };
-
-export function buildHubBotComposerItems(
-  roles: readonly HubRole[] | undefined,
-  query: string,
-  translate: typeof t = t,
-): ComposerCommandItem[] {
-  return rankProviderDiscoveryItems(
-    (roles ?? []).filter((role) => role.kind === "worker"),
-    query,
-    (role) => [{ value: role.label }, { value: role.id }],
-  ).map((role) => ({
-    id: `hub-bot:${role.id}`,
-    type: "hub-bot" as const,
-    botId: role.id,
-    label: `@${role.label}`,
-    mention: `@${role.label}`,
-    description: translate("workspace:hubBotMentionDescription", { value0: role.label }),
-  }));
-}
 
 export function buildSearchableModelOptions(input: {
   providerOptions: ReadonlyArray<{
@@ -138,8 +118,6 @@ export function useComposerCommandMenuItems(input: {
   /** Artifact publishing state reported by provider command discovery. */
   providerArtifacts?: ProviderArtifactsState | undefined;
   dynamicAgents: readonly ProviderAgentDescriptor[];
-  /** Bots offered as `@Name` mentions in a Hub coordinator composer. */
-  hubBots?: readonly HubRole[] | undefined;
   /** Connected connectors this provider's sessions receive. */
   connectors?: readonly McpConnector[];
 }): ComposerCommandItem[] {
@@ -161,7 +139,6 @@ export function useComposerCommandMenuItems(input: {
     surfaceAppSlashCommands,
     providerArtifacts,
     dynamicAgents,
-    hubBots,
     connectors,
   } = input;
 
@@ -247,19 +224,10 @@ export function useComposerCommandMenuItems(input: {
       label: basenameOfPath(entry.path),
       description: entry.parentPath ?? "",
     }));
-    const roleItems = buildHubBotComposerItems(hubBots, composerTrigger.query, t);
-    // Mention suggestions ordered by intent: Hub bots first (they route the
-    // whole request, and only a Hub coordinator composer feeds them), then
-    // connectors, plugins, local context (files/folders), then subagents.
-    // Chats are intentionally not offered here.
-    return [
-      ...roleItems,
-      ...connectorItems,
-      ...pluginItems,
-      ...localRootItems,
-      ...pathItems,
-      ...agentItems,
-    ];
+    // Mention suggestions ordered by intent: connectors, plugins, local
+    // context (files/folders), then subagents. Chats are intentionally not
+    // offered here.
+    return [...connectorItems, ...pluginItems, ...localRootItems, ...pathItems, ...agentItems];
   }
 
   if (composerTrigger.kind === "slash-command") {

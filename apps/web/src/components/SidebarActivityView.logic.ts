@@ -20,7 +20,7 @@ import {
   groupSidebarThreadFamilies,
   hasUnseenCompletion,
   hasUnseenSnoozeReturn,
-  isThreadActivelyWorking,
+  isThreadRunningForSidebar,
   nestAgentCreatedThreadEntries,
   type ThreadStatusPill,
 } from "./Sidebar.logic";
@@ -28,7 +28,7 @@ import {
 export function isThreadRunningForActivity(
   thread: Pick<SidebarThreadSummary, "hasLiveTailWork" | "session" | "latestTurn">,
 ): boolean {
-  return isThreadActivelyWorking(thread) || thread.session?.status === "connecting";
+  return isThreadRunningForSidebar(thread);
 }
 
 /**

@@ -231,8 +231,10 @@ const DesignOptionsBlock = Schema.Struct({
       label: Text(8),
       title: Text(60),
       description: OptionalText(160),
-      /** Which landing-page wireframe to draw for this option. */
-      layout: InlineVisualDesignLayout,
+      /** Which landing-page wireframe to draw when no custom preview is supplied. */
+      layout: Schema.optional(InlineVisualDesignLayout),
+      /** A self-contained HTML mockup, rendered in an isolated preview frame. */
+      previewHtml: OptionalText(48_000),
       /** The recommended option; at most one should set it. */
       highlight: Schema.optional(Schema.Boolean),
       /** What is sent as the reader's next message; defaults to the label. */

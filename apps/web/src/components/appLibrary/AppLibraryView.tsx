@@ -8,6 +8,7 @@
 // Layer: Apps UI route surface
 // Exports: AppLibraryView, AppLibraryTab, parseAppLibraryTab
 
+import { useNavigate } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 
 import {
@@ -17,12 +18,12 @@ import {
   filterApps,
   isAppInstalled,
   type AppCategory,
+  type AppRoute,
 } from "~/appLibrary.logic";
 import { useAppLibraryStore } from "~/appLibraryStore";
 import { useTranslation } from "~/i18n";
 import { CentralIcon } from "~/lib/central-icons";
 import { SearchIcon } from "~/lib/icons";
-import { cn } from "~/lib/utils";
 import { SkillsPanel } from "../skills/SkillsPanel";
 import { LibrarySurface } from "../LibrarySurface";
 import { Badge } from "../ui/badge";
@@ -57,6 +58,7 @@ function AppsGallery({
   onQueryChange: (query: string) => void;
 }) {
   const { t } = useTranslation();
+  const navigate = useNavigate();
   const installedAppIds = useAppLibraryStore((state) => state.installedAppIds);
   const toggleApp = useAppLibraryStore((state) => state.toggleApp);
   const [category, setCategory] = useState<AppCategory | null>(null);
@@ -194,23 +196,37 @@ function AppsGallery({
                   <Badge variant="outline" size="sm" className="font-normal text-muted-foreground">
                     {t(`workspace:${APP_CATEGORY_LABELS[app.category]}`)}
                   </Badge>
-                  {canUninstallApp(app) ? (
-                    <Button
-                      variant={installed ? "outline" : "secondary"}
-                      size="sm"
-                      shape="capsule"
-                      aria-pressed={installed}
-                      onClick={() => toggleApp(app.id)}
-                    >
-                      {installed ? t("workspace:apps_added") : t("workspace:apps_add")}
-                    </Button>
-                  ) : (
-                    <span
-                      className={cn("text-ui-xs text-muted-foreground", installed && "opacity-100")}
-                    >
-                      {t("workspace:apps_installed")}
-                    </span>
-                  )}
+                  <div className="flex items-center gap-1.5">
+                    {installed && app.route ? (
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        shape="capsule"
+                        onClick={() => {
+                          if (app.route) {
+                            void navigate({ to: app.route as AppRoute });
+                          }
+                        }}
+                      >
+                        {t("workspace:apps_open")}
+                      </Button>
+                    ) : null}
+                    {canUninstallApp(app) ? (
+                      <Button
+                        variant={installed ? "outline" : "secondary"}
+                        size="sm"
+                        shape="capsule"
+                        aria-pressed={installed}
+                        onClick={() => toggleApp(app.id)}
+                      >
+                        {installed ? t("workspace:apps_remove") : t("workspace:apps_install")}
+                      </Button>
+                    ) : installed && !app.route ? (
+                      <span className="text-ui-xs text-muted-foreground">
+                        {t("workspace:apps_installed")}
+                      </span>
+                    ) : null}
+                  </div>
                 </div>
               </li>
             );

@@ -405,6 +405,7 @@ describe("works and persistence", () => {
       ["page-main", "Page 1"],
     ]);
     await store.bindChat({ workId: "work", pageId: "second", threadId: thread });
+    expect((await store.list({ limit: 1 })).chatThreadIds).toContain(thread);
     await store.changePages({ workId: "work", operation: { type: "delete", id: "second" } });
     await store.changePages({ workId: "work", operation: { type: "delete", id: "second" } });
     expect(await store.resolveChat(thread)).toMatchObject({ workId: "work", pageId: "page-main" });

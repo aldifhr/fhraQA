@@ -16,7 +16,6 @@ export const SETTINGS_SECTION_IDS = [
   "computer",
   "shortcuts",
   "worktrees",
-  "archived",
   "models",
   "providers",
   "usage",
@@ -193,14 +192,6 @@ export const SETTINGS_NAV_ITEMS: readonly SettingsNavItem[] = [
     eyebrow: "Workspace management",
   },
   {
-    id: "archived",
-    group: "workspace",
-    label: "settings:nav_archive",
-    description: "settings:findAndRestoreThreadsYouPreviouslyArchived",
-    icon: "archive",
-    eyebrow: "Thread management",
-  },
-  {
     id: "privacy",
     group: "system",
     label: "settings:nav_privacy",
@@ -261,7 +252,6 @@ export function normalizeSettingsSection(value: unknown): SettingsSectionId {
 const HOST_SETTINGS_SECTIONS: ReadonlySet<SettingsSectionId> = new Set([
   "accounts",
   "worktrees",
-  "archived",
   "models",
   "providers",
   "usage",

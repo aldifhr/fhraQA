@@ -22,7 +22,7 @@ export type ThreadActivationControllerInput = {
   clearSelection: () => void;
   navigate: Navigate;
   openChatThreadPage: (threadId: ThreadId) => void;
-  openTerminalThreadPage: (threadId: ThreadId) => void;
+  openTerminalThreadPage: (threadId: ThreadId, options?: { terminalOnly?: boolean }) => void;
   prewarmThreadDetailForIntent: (threadId: ThreadId) => void;
   rememberLastThreadRouteNow: (nextLastThreadRoute: LastThreadRoute) => void;
   routeSplitViewId: string | null | undefined;
@@ -130,7 +130,9 @@ function activateThreadSingle(input: ThreadActivationControllerInput, threadId: 
     threadId,
   ).entryPoint;
   if (threadEntryPoint === "terminal") {
-    input.openTerminalThreadPage(threadId);
+    // A terminal-first thread is its terminal: opening it from the sidebar must not
+    // leave the chat landing pane beside (or above) the terminal.
+    input.openTerminalThreadPage(threadId, { terminalOnly: true });
   } else {
     input.openChatThreadPage(threadId);
   }

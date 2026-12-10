@@ -3,15 +3,9 @@
 // Layer: Web orchestration helper
 // Exports: createOrRecoverProjectFromPath
 
-import {
-  type NativeApi,
-  type OrchestrationShellSnapshot,
-  type ProjectId,
-  type SpaceId,
-} from "@fhra/contracts";
+import { type NativeApi, type OrchestrationShellSnapshot, type ProjectId } from "@fhra/contracts";
 
 import type { NewChatDefault } from "../appSettings";
-import { readActiveSpaceId } from "../spacesUiStore";
 import { resolveDraftFallbackModelSelection } from "./draftFallbackModelSelection";
 import {
   extractDuplicateProjectCreateProjectId,
@@ -43,8 +37,6 @@ export async function createOrRecoverProjectFromPath(input: {
   /** Extra source folders of a multi-folder project; `workspaceRoot` is the primary one. */
   additionalFolders?: ReadonlyArray<string>;
   createIfMissing?: boolean;
-  /** Overrides the active-space default; `null` lets the server pick a Space. */
-  spaceId?: SpaceId | null;
   /** New-chat default (see resolveNewChatDefault) that seeds the new project's
    * default model selection. pi and omp fall back to codex because they have no
    * default model slug; the default account is kept only with its own agent. */
@@ -86,10 +78,6 @@ export async function createOrRecoverProjectFromPath(input: {
         projectDefault: null,
         newChatDefault: input.newChatDefault,
       }),
-      // A project created while a space is active belongs to that space — filing it
-      // afterwards would bounce the sidebar back to the first Space to follow the new project.
-      // Callers with an explicit destination (the Create Project dialog) override it.
-      spaceId: input.spaceId !== undefined ? input.spaceId : readActiveSpaceId(),
       createdAt,
     });
 

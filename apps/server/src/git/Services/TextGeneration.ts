@@ -145,6 +145,21 @@ export interface ThreadRecapGenerationResult {
   recap: string;
 }
 
+export interface TextGenerationInput {
+  cwd: string;
+  /** Caller-owned prompt; untrusted content must be delimited by the caller. */
+  prompt: string;
+  codexHomePath?: string;
+  /** Model to use for generation. Uses the configured text-generation default when omitted. */
+  model?: string;
+  modelSelection?: ModelSelection;
+  providerOptions?: ProviderStartOptions;
+}
+
+export interface TextGenerationResult {
+  text: string;
+}
+
 export interface ComposerPredictionGenerationInput {
   cwd: string;
   /** Recent visible user/assistant text, oldest first; untrusted transcript data. */
@@ -230,6 +245,7 @@ export type TextGenerationOperation =
   | "generateBranchName"
   | "generateThreadTitle"
   | "generateThreadRecap"
+  | "generateText"
   | "generateComposerPrediction"
   | "generateProjectDigest"
   | "generateAutomationIntent"
@@ -280,6 +296,13 @@ export interface TextGenerationShape {
   readonly generateThreadRecap: (
     input: ThreadRecapGenerationInput,
   ) => Effect.Effect<ThreadRecapGenerationResult, TextGenerationError>;
+
+  /**
+   * Run a caller-provided prompt through the text-generation provider and return raw text.
+   */
+  readonly generateText: (
+    input: TextGenerationInput,
+  ) => Effect.Effect<TextGenerationResult, TextGenerationError>;
 
   /**
    * Predict the user's next chat message from recent conversation text.

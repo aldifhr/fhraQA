@@ -41,7 +41,6 @@ import { isElectron } from "../env";
 import { matchesFixedShortcut } from "../fixedShortcuts";
 import { useHandleNewChat } from "../hooks/useHandleNewChat";
 import { useIsMobile } from "../hooks/useMediaQuery";
-import { useHandleNewGroupChat } from "../hooks/useHandleNewGroupChat";
 import { useTemporaryThreadLifecycle } from "../hooks/useTemporaryThreadLifecycle";
 import { useHandleNewThread } from "../hooks/useHandleNewThread";
 import { useRecentViewSwitcher } from "../hooks/useRecentViewSwitcher";
@@ -56,9 +55,7 @@ import { resolveInheritedThreadContext } from "../lib/threadBootstrap";
 import { isTerminalFocused } from "../lib/terminalFocus";
 import { serverConfigQueryOptions } from "../lib/serverReactQuery";
 import { startFreshChatForActiveSurface } from "../lib/startContainerChat";
-import { resolveGroupChatTargetProjectId } from "../components/SidebarGroupsSurface.logic";
-import { isGroupContainerProject } from "../lib/groupProjects";
-import { isOrdinarySpaceProject } from "../lib/spaces";
+import { isHomeChatContainerProject } from "../lib/chatProjects";
 import {
   isKeyboardShortcutsHelpShortcut,
   isShortcutDispatchSuspended,
@@ -67,7 +64,7 @@ import {
 import { isModelPickerShortcutScopeActive } from "../components/chat/ComposerModelPicker.logic";
 import { useStore } from "../store";
 import { createProjectLastActivityAtSelector } from "../storeSelectors";
-import { useSpacesUiStore } from "../spacesUiStore";
+import { appRouteForPathname } from "../appLibrary.logic";
 import { railItemShowsPanel } from "../appRail.logic";
 import { RAIL_WORKSPACE_SECTION_ON } from "../betaFeatures";
 import { useRailShellStore } from "../railShellStore";
@@ -228,13 +225,6 @@ function ChatRouteGlobalShortcuts() {
   const navigate = useNavigate();
   const openSettings = useSettingsDialogStore((state) => state.openSettings);
   const href = useLocation({ select: (location) => location.href });
-  const isGroupsRoute = useLocation({
-    select: (location) =>
-      location.pathname.startsWith("/hubs") ||
-      location.pathname.startsWith("/hub/") ||
-      location.pathname.startsWith("/groups") ||
-      location.pathname.startsWith("/studio"),
-  });
   const { toggleSidebar } = useSidebar();
   const [shortcutsDialogOpen, setShortcutsDialogOpen] = useState(false);
   const [hasOpenedShortcutsDialog, setHasOpenedShortcutsDialog] = useState(false);
@@ -269,7 +259,6 @@ function ChatRouteGlobalShortcuts() {
     projects,
   });
   const { handleNewChat } = useHandleNewChat();
-  const { handleNewGroupChat } = useHandleNewGroupChat();
   const homeDir = useWorkspacePathsStore((state) => state.homeDir);
   const chatWorkspaceRoot = useWorkspacePathsStore((state) => state.chatWorkspaceRoot);
   const studioWorkspaceRoot = useWorkspacePathsStore((state) => state.studioWorkspaceRoot);
@@ -280,7 +269,6 @@ function ChatRouteGlobalShortcuts() {
   const threadsHydrated = useStore((state) => state.threadsHydrated);
   const selectProjectLastActivityAt = useMemo(() => createProjectLastActivityAtSelector(), []);
   const projectLastActivityAt = useStore(selectProjectLastActivityAt);
-  const activeSpaceId = useSpacesUiStore((state) => state.activeSpaceId);
   useTemporaryThreadLifecycle(activeContextThreadId);
   const serverConfigQuery = useQuery(serverConfigQueryOptions());
   const keybindings = serverConfigQuery.data?.keybindings ?? EMPTY_KEYBINDINGS;
@@ -301,9 +289,7 @@ function ChatRouteGlobalShortcuts() {
     presentationMode: activeThreadTerminalState?.presentationMode ?? "drawer",
     terminalOpen,
   });
-  // Shortcuts that target "a project" must stay inside the Space you are looking at, or
-  // mod+alt+arrow would switch Space and the next new-thread shortcut would drop you back
-  // out of it.
+  // Shortcuts that target "a project" stay inside the ordinary projects list.
   const workspacePaths = useMemo(
     () => ({ homeDir, chatWorkspaceRoot, studioWorkspaceRoot, groupsWorkspaceRoot }),
     [chatWorkspaceRoot, groupsWorkspaceRoot, homeDir, studioWorkspaceRoot],
@@ -312,13 +298,8 @@ function ChatRouteGlobalShortcuts() {
     () =>
       projects.filter(
         (project) =>
-          isOrdinarySpaceProject(project, workspacePaths) &&
-          (project.spaceId ?? null) === activeSpaceId,
+          project.kind === "project" && !isHomeChatContainerProject(project, workspacePaths),
       ),
-    [activeSpaceId, projects, workspacePaths],
-  );
-  const groupProjects = useMemo(
-    () => projects.filter((project) => isGroupContainerProject(project, workspacePaths)),
     [projects, workspacePaths],
   );
   const currentProjectId = resolveCurrentProjectTargetId(
@@ -326,7 +307,7 @@ function ChatRouteGlobalShortcuts() {
     activeProject?.id ?? null,
   );
   // The remembered project is global, so it is unusable the moment you switch Space. Fall
-  // back to this Space's most recently touched project rather than to nothing.
+  // back to the most recently touched project rather than to nothing.
   const latestUsableProjectId = useMemo(
     () =>
       resolveLatestProjectTargetIdWithFallback(
@@ -339,34 +320,12 @@ function ChatRouteGlobalShortcuts() {
   // Deliberately unscoped: the persisted id is only cleared once the project is gone from
   // the app entirely, not merely absent from the Space you happen to be in.
   const persistedLatestProjectStillExists = resolveLatestProjectTargetId(projects, latestProjectId);
-  // A bare "new chat" on the Groups surface lands in the active (or first) group; with
-  // no groups at all there is no implicit container — the Hubs page's empty state shows.
-  const handleNewGroupChatForSurface = useCallback(
-    (options?: { fresh?: boolean }) => {
-      const targetProjectId = resolveGroupChatTargetProjectId({
-        activeProject,
-        groupProjects,
-      });
-      if (!targetProjectId) {
-        return navigate({ to: "/hubs" }).then((): { ok: true; threadId: null } => ({
-          ok: true,
-          threadId: null,
-        }));
-      }
-      return handleNewGroupChat(targetProjectId, options);
-    },
-    [activeProject, groupProjects, handleNewGroupChat, navigate],
-  );
   const handleNewChatForActiveSurface = useCallback(
     () =>
       startFreshChatForActiveSurface({
-        activeProject,
-        isGroupsRoute,
-        paths: workspacePaths,
         handleNewChat,
-        handleNewGroupChat: handleNewGroupChatForSurface,
       }),
-    [activeProject, handleNewChat, handleNewGroupChatForSurface, isGroupsRoute, workspacePaths],
+    [handleNewChat],
   );
 
   useEffect(() => {
@@ -649,14 +608,21 @@ function ChatRouteLayout() {
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const isMobile = useIsMobile();
   // Kanban, Pull requests, and Automations take the full width; the panel
-  // (Home/Spaces lists) only shows for the items that own one. Forced closed like the
+  // (Home lists) only shows for the items that own one. Forced closed like the
   // editor view, so the route header takes over the toggle and traffic-light gutter.
   const railActiveItem = useRailShellStore((store) => store.activeItem);
   const railPanelView = useRailShellStore((store) => store.panelView);
   const selectRailPanelItem = useRailShellStore((store) => store.selectPanelItem);
+  // Installed catalog apps render their own full-window surface (like Notes, Canvas,
+  // and the App Library), so the thread panel would only crowd them. It starts closed
+  // but stays reopenable through the panel toggle.
+  const isAppSurfaceRoute = useLocation({
+    select: (location) => appRouteForPathname(location.pathname) !== null,
+  });
   // The workspace rail section keeps the panel beside every route so the active Workspace
   // row stays visible; the legacy rail still gives full-width surfaces the whole window.
-  const railHidesPanel = !RAIL_WORKSPACE_SECTION_ON && !railItemShowsPanel(railActiveItem);
+  const railHidesPanel =
+    !RAIL_WORKSPACE_SECTION_ON && (isAppSurfaceRoute || !railItemShowsPanel(railActiveItem));
   const resolvedSidebarOpen = isEditorView || railHidesPanel ? false : sidebarOpen;
   // Toggling the panel open on a full-width route brings back the current panel item.
   const handleSidebarOpenChange = useCallback(
@@ -749,10 +715,13 @@ function ChatRouteLayout() {
             // so the shell keeps no left column.
             sidebarElement
           ) : (
-            <div className="flex min-h-0 shrink-0">
+            <div className="flex h-full min-h-0 shrink-0">
               {/* The masthead clears the window-chrome zone only where one exists (see
                   .app-rail-chrome-slot): a browser window has no traffic lights there. */}
-              <div ref={setRailSlot} className="drag-region app-rail-chrome-slot flex shrink-0" />
+              <div
+                ref={setRailSlot}
+                className="app-rail-chrome-slot h-full w-(--app-rail-width) shrink-0"
+              />
               <div className="app-rail-panel relative flex shrink-0 overflow-hidden [contain:paint]">
                 {sidebarElement}
               </div>

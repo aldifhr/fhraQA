@@ -291,12 +291,13 @@ function ConnectedRow(props: {
 function AddCustomConnectorDialog(props: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onSubmit: (url: string) => void;
+  onSubmit: (input: { url: string; name: string | null }) => void;
 }) {
   const { t } = useTranslation();
 
   const formId = useId();
   const [url, setUrl] = useState("");
+  const [name, setName] = useState("");
   const [error, setError] = useState<string | null>(null);
 
   const submit = (event: FormEvent) => {
@@ -312,8 +313,9 @@ function AddCustomConnectorDialog(props: {
       return;
     }
     setUrl("");
+    setName("");
     setError(null);
-    props.onSubmit(normalized.url);
+    props.onSubmit({ url: normalized.url, name: name.trim() || null });
   };
 
   return (
@@ -330,19 +332,37 @@ function AddCustomConnectorDialog(props: {
           <DialogDescription>{t("settings:customConnectorHttpsDescription")}</DialogDescription>
         </DialogHeader>
         <DialogPanel>
-          <form id={formId} className="space-y-1.5" onSubmit={submit} noValidate>
-            <Input
-              value={url}
-              maxLength={2048}
-              placeholder="https://mcp.example.com/mcp"
-              aria-label={t("settings:mcpServerUrl")}
-              aria-invalid={error ? true : undefined}
-              autoFocus
-              onChange={(event) => {
-                setUrl(event.target.value);
-                setError(null);
-              }}
-            />
+          <form id={formId} className="space-y-3" onSubmit={submit} noValidate>
+            <label className="block space-y-1.5">
+              <span className="text-ui-sm font-medium text-foreground">
+                {t("settings:connectorName")}
+              </span>
+              <Input
+                value={name}
+                maxLength={60}
+                placeholder={t("settings:connectorNamePlaceholder")}
+                aria-label={t("settings:connectorName")}
+                autoComplete="off"
+                autoFocus
+                onChange={(event) => setName(event.target.value)}
+              />
+            </label>
+            <label className="block space-y-1.5">
+              <span className="text-ui-sm font-medium text-foreground">
+                {t("settings:mcpServerUrl")}
+              </span>
+              <Input
+                value={url}
+                maxLength={2048}
+                placeholder="https://mcp.example.com/mcp"
+                aria-label={t("settings:mcpServerUrl")}
+                aria-invalid={error ? true : undefined}
+                onChange={(event) => {
+                  setUrl(event.target.value);
+                  setError(null);
+                }}
+              />
+            </label>
             {error ? <p className="text-ui-sm text-destructive">{error}</p> : null}
           </form>
         </DialogPanel>
@@ -442,13 +462,18 @@ export function McpConnectorsSettingsPanel(props: { active: boolean }) {
     ),
   })).filter((shelf) => shelf.presets.length > 0);
 
-  const addCustom = (url: string) => {
+  const addCustom = (input: { url: string; name?: string | null }) => {
     setAddOpen(false);
-    const preset = MCP_CONNECTOR_PRESETS.find((entry) => entry.url === url);
+    const preset = MCP_CONNECTOR_PRESETS.find((entry) => entry.url === input.url);
     setTarget(
       preset
         ? presetTarget(preset)
-        : { presetId: null, name: defaultMcpConnectorName(url), url, docsUrl: null },
+        : {
+            presetId: null,
+            name: input.name?.trim() || defaultMcpConnectorName(input.url),
+            url: input.url,
+            docsUrl: null,
+          },
     );
   };
 
@@ -543,9 +568,9 @@ export function McpConnectorsSettingsPanel(props: { active: boolean }) {
       <McpLocalConnectorDialog
         open={localOpen}
         onOpenChange={setLocalOpen}
-        onUrl={(url) => {
+        onUrl={(input) => {
           setLocalOpen(false);
-          addCustom(url);
+          addCustom(input);
         }}
         onConnected={onConnected}
       />

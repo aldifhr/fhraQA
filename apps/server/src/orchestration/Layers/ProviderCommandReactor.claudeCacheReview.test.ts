@@ -694,7 +694,6 @@ describe("ProviderCommandReactor", () => {
     it.each([
       "startup",
       "preflight",
-      "baseline",
       "replay",
       "queued-stop",
       "subscriber-lag",
@@ -715,9 +714,6 @@ describe("ProviderCommandReactor", () => {
         lastResponseAt: new Date().toISOString(),
       };
       const getObservation = vi.fn(() => Effect.succeed(observation));
-      const captureBaselineBeforeTurn = vi.fn(() =>
-        Effect.promise(() => preparation).pipe(Effect.as({ status: "completed" as const })),
-      );
       let releaseSubscriber!: () => void;
       let subscriberEntered = false;
       const subscriberGate = new Promise<void>((resolve) => {
@@ -727,7 +723,6 @@ describe("ProviderCommandReactor", () => {
         threadModelSelection: { provider: "claudeAgent", model: "claude-opus-4-6" },
         startReactor: phase !== "replay" && phase !== "subscriber-lag",
         getClaudeCacheObservation: getObservation,
-        ...(phase === "baseline" ? { hubOutputReactor: { captureBaselineBeforeTurn } } : {}),
         cancelClaudeCompactionDiscovery: cancelDiscovery,
       });
       if (phase === "idle-interrupt" || phase === "service-cancel") {
@@ -779,7 +774,7 @@ describe("ProviderCommandReactor", () => {
             ),
           ),
         );
-      } else if (phase !== "replay" && phase !== "baseline") {
+      } else if (phase !== "replay") {
         getObservation.mockImplementationOnce(() =>
           Effect.promise(() => preparation).pipe(Effect.as(observation)),
         );
@@ -822,11 +817,9 @@ describe("ProviderCommandReactor", () => {
           await waitFor(() =>
             phase === "startup" || phase === "startup-cleanup-failure"
               ? harness.startSession.mock.calls.length === 1
-              : phase === "baseline"
-                ? captureBaselineBeforeTurn.mock.calls.length === 1
-                : phase === "service-cancel"
-                  ? harness.sendTurn.mock.calls.length === 1
-                  : getObservation.mock.calls.length === 1,
+              : phase === "service-cancel"
+                ? harness.sendTurn.mock.calls.length === 1
+                : getObservation.mock.calls.length === 1,
           );
         }
         if (phase === "queued-stop" || phase === "queued-rollback") {
@@ -876,7 +869,6 @@ describe("ProviderCommandReactor", () => {
               : {
                   type:
                     phase === "preflight" ||
-                    phase === "baseline" ||
                     phase === "subscriber-lag" ||
                     phase === "idle-interrupt" ||
                     phase === "service-cancel"
@@ -905,7 +897,7 @@ describe("ProviderCommandReactor", () => {
           expect(harness.sendTurn).not.toHaveBeenCalled();
           return;
         }
-        if (phase === "startup" || phase === "preflight" || phase === "baseline") {
+        if (phase === "startup" || phase === "preflight") {
           await Effect.runPromise(harness.reactor.drain.pipe(Effect.timeout(Duration.seconds(1))));
         }
         releasePreparation();

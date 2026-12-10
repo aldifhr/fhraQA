@@ -4,14 +4,14 @@ import { createHash } from "node:crypto";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import type { Plugin, PluginOption } from "vite";
-import { compilerCacheFingerprint } from "./compiler-cache-key";
+import { compilerCacheFingerprint } from "./compiler-cache-key.ts";
 import {
   threadWorkerFactory,
   transformWorkerCount,
   withParallelTransform,
-} from "./parallel-transform";
+} from "./parallel-transform.ts";
 import { createReactCompilerPlugin } from "./react-compiler-plugin.mjs";
-import { withTransformCache } from "./transform-cache";
+import { withTransformCache } from "./transform-cache.ts";
 
 // Browser tests and the Desktop CI build opt into separate cache namespaces.
 const testTransformCacheDirectory =

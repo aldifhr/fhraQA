@@ -65,7 +65,6 @@ import {
   DEVICE_WS_CHANNELS,
   DEVICE_WS_METHODS,
   type DeviceEvent,
-  type ProjectAgentStreamEvent,
   COMPUTER_WS_CHANNELS,
   COMPUTER_WS_METHODS,
   type ComputerEvent,
@@ -189,7 +188,6 @@ const projectDevServerEventListeners = createListenerRegistry<ProjectDevServerEv
 const automationEventListeners = createListenerRegistry<AutomationStreamEvent>();
 const todoEventListeners = createListenerRegistry<TodoStreamEvent>();
 const deviceEventListeners = createListenerRegistry<DeviceEvent>();
-const projectAgentEventListeners = createListenerRegistry<ProjectAgentStreamEvent>();
 const computerEventListeners = createListenerRegistry<ComputerEvent>();
 const orchestrationDomainEventListeners = createListenerRegistry<OrchestrationEvent>();
 const orchestrationShellEventListeners = createListenerRegistry<OrchestrationShellStreamItem>();
@@ -214,7 +212,6 @@ function clearWsNativeApiListeners(): void {
   automationEventListeners.clear();
   todoEventListeners.clear();
   deviceEventListeners.clear();
-  projectAgentEventListeners.clear();
   computerEventListeners.clear();
   orchestrationDomainEventListeners.clear();
   orchestrationShellEventListeners.clear();
@@ -526,7 +523,6 @@ export function createWsNativeApi(): NativeApi {
     return transport.request(...args);
   };
   let unsubscribeDomainEventTransport: (() => void) | null = null;
-  const projectAgentSubscribeCounts = new Map<string, number>();
   transport.onStateChange((state) => emitWsTransportState(state), { replayCurrent: true });
   transport.onCompatibilityIssue((issue) => emitWsCompatibilityIssue(issue), {
     replayCurrent: true,
@@ -583,9 +579,6 @@ export function createWsNativeApi(): NativeApi {
       todoEventListeners.emit(message.data);
     });
   }
-  transport.subscribe(WS_CHANNELS.projectAgentEvent, (message) => {
-    projectAgentEventListeners.emit(message.data);
-  });
   transport.subscribe(ORCHESTRATION_WS_CHANNELS.shellEvent, (message) => {
     orchestrationShellEventListeners.emit(message.data);
   });
@@ -886,6 +879,13 @@ export function createWsNativeApi(): NativeApi {
         executionRequest(WS_METHODS.serverGenerateThreadRecap, input, {
           timeoutMs: null,
         }),
+      // One-shot caller-directed generation; the server bounds it and aborts interrupt it there.
+      generateText: (input, options) =>
+        executionRequest(
+          WS_METHODS.serverGenerateText,
+          input,
+          options?.signal ? { signal: options.signal } : { timeoutMs: null },
+        ),
       // The server bounds generation itself; aborting interrupts it there too.
       generateComposerPrediction: (input, options) =>
         executionRequest(
@@ -1055,65 +1055,6 @@ export function createWsNativeApi(): NativeApi {
       connect: (input) => controller.request(WS_METHODS.hostsConnect, input, { timeoutMs: 30_000 }),
       disconnect: (input) => controller.request(WS_METHODS.hostsDisconnect, input),
       listConnections: () => controller.request(WS_METHODS.hostsListConnections),
-    },
-    projectAgent: {
-      getOverview: (input) => executionRequest(WS_METHODS.projectAgentGetOverview, input),
-      listSummaries: (input = {}) => executionRequest(WS_METHODS.projectAgentListSummaries, input),
-      configure: (input) => executionRequest(WS_METHODS.projectAgentConfigure, input),
-      linkProject: (input) => executionRequest(WS_METHODS.projectAgentLinkProject, input),
-      unlinkProject: (input) => executionRequest(WS_METHODS.projectAgentUnlinkProject, input),
-      pauseGroup: (input) => executionRequest(WS_METHODS.projectAgentPauseGroup, input),
-      resumeGroup: (input) => executionRequest(WS_METHODS.projectAgentResumeGroup, input),
-      archiveGroup: (input) => executionRequest(WS_METHODS.projectAgentArchiveGroup, input),
-      unarchiveGroup: (input) => executionRequest(WS_METHODS.projectAgentUnarchiveGroup, input),
-      restartCoordinator: (input) =>
-        executionRequest(WS_METHODS.projectAgentRestartCoordinator, input),
-      deleteGroup: (input) => executionRequest(WS_METHODS.projectAgentDeleteGroup, input),
-      resolveWorker: (input) => executionRequest(WS_METHODS.projectAgentResolveWorker, input),
-      startGoal: (input) => executionRequest(WS_METHODS.projectAgentStartGoal, input),
-      updateGoal: (input) => executionRequest(WS_METHODS.projectAgentUpdateGoal, input),
-      pauseGoal: (input) => executionRequest(WS_METHODS.projectAgentPauseGoal, input),
-      resumeGoal: (input) => executionRequest(WS_METHODS.projectAgentResumeGoal, input),
-      stopGoal: (input) => executionRequest(WS_METHODS.projectAgentStopGoal, input),
-      listTasks: (input) => executionRequest(WS_METHODS.projectAgentListTasks, input),
-      createTask: (input) => executionRequest(WS_METHODS.projectAgentCreateTask, input),
-      updateTask: (input) => executionRequest(WS_METHODS.projectAgentUpdateTask, input),
-      listEvidence: (input) => executionRequest(WS_METHODS.projectAgentListEvidence, input),
-      listThreadIndex: (input) => executionRequest(WS_METHODS.projectAgentListThreadIndex, input),
-      excludeThread: (input) => executionRequest(WS_METHODS.projectAgentExcludeThread, input),
-      backfillSummaries: (input) =>
-        executionRequest(WS_METHODS.projectAgentBackfillSummaries, input),
-      listActivity: (input) => executionRequest(WS_METHODS.projectAgentListActivity, input),
-      listDocuments: (input) => executionRequest(WS_METHODS.projectAgentListDocuments, input),
-      readDocument: (input) => executionRequest(WS_METHODS.projectAgentReadDocument, input),
-      writeDocument: (input) => executionRequest(WS_METHODS.projectAgentWriteDocument, input),
-      exportDocuments: (input) => executionRequest(WS_METHODS.projectAgentExportDocuments, input),
-      refreshDigest: (input) => executionRequest(WS_METHODS.projectAgentRefreshDigest, input),
-      library: {
-        list: (input) => executionRequest(WS_METHODS.projectAgentLibraryList, input),
-        mkdir: (input) => executionRequest(WS_METHODS.projectAgentLibraryMkdir, input),
-        rename: (input) => executionRequest(WS_METHODS.projectAgentLibraryRename, input),
-        delete: (input) => executionRequest(WS_METHODS.projectAgentLibraryDelete, input),
-        history: (input) => executionRequest(WS_METHODS.projectAgentLibraryHistory, input),
-        restore: (input) => executionRequest(WS_METHODS.projectAgentLibraryRestore, input),
-        status: (input) => executionRequest(WS_METHODS.projectAgentLibraryStatus, input),
-      },
-      subscribe: async (input) => {
-        const count = (projectAgentSubscribeCounts.get(input.projectId) ?? 0) + 1;
-        projectAgentSubscribeCounts.set(input.projectId, count);
-        if (count > 1) return;
-        await executionRequest(WS_METHODS.subscribeProjectAgentEvents, input);
-      },
-      unsubscribe: async (input) => {
-        const count = (projectAgentSubscribeCounts.get(input.projectId) ?? 0) - 1;
-        if (count > 0) {
-          projectAgentSubscribeCounts.set(input.projectId, count);
-          return;
-        }
-        projectAgentSubscribeCounts.delete(input.projectId);
-        await transport.unsubscribeProjectAgentEvents(input.projectId);
-      },
-      onEvent: projectAgentEventListeners.subscribe,
     },
     projectMemory: {
       list: (input) => executionRequest(WS_METHODS.projectMemoryList, input),

@@ -69,6 +69,7 @@ export function SidebarCollapsibleSection({
   revealedChildren,
   className,
   headerClassName,
+  labelClassName,
   headingLevel,
 }: {
   label: string;
@@ -80,6 +81,8 @@ export function SidebarCollapsibleSection({
   className?: string;
   /** Aligns the label with rows that pad differently from the sidebar's own. */
   headerClassName?: string;
+  /** Adjusts the label casing/tracking for sections whose title is sentence case. */
+  labelClassName?: string;
   /** Wraps the toggle in a heading where the section is a landmark (the code review list). */
   headingLevel?: 2;
 }) {
@@ -94,7 +97,11 @@ export function SidebarCollapsibleSection({
       aria-expanded={open}
       onClick={onToggle}
     >
-      <span className={cn("min-w-0 truncate", SIDEBAR_SECTION_LABEL_CLASS_NAME)}>{label}</span>
+      <span
+        className={cn("min-w-0 truncate", SIDEBAR_SECTION_LABEL_CLASS_NAME, labelClassName)}
+      >
+        {label}
+      </span>
       <DisclosureChevron open={open} className="text-[var(--color-text-foreground-tertiary)]" />
     </button>
   );

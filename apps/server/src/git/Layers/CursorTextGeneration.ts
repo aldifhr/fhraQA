@@ -1,4 +1,4 @@
-import { Effect, Layer } from "effect";
+import { Effect, Layer, Schema } from "effect";
 import { ChildProcessSpawner } from "effect/unstable/process";
 import { ServerConfig } from "../../config.ts";
 
@@ -31,6 +31,7 @@ import {
   sanitizeCommitSubject,
   sanitizeComposerPrediction,
   sanitizeDiffSummary,
+  sanitizeGeneratedText,
   sanitizeThreadRecap,
   sanitizePrTitle,
 } from "../textGenerationShared.ts";
@@ -327,6 +328,31 @@ const makeCursorTextGeneration = Effect.gen(function* () {
     };
   });
 
+  const generateText: TextGenerationShape["generateText"] = Effect.fn(
+    "CursorTextGeneration.generateText",
+  )(function* (input) {
+    const modelSelection = resolveCursorModelSelection(input);
+    if (!modelSelection) {
+      return yield* new TextGenerationError({
+        operation: "generateText",
+        detail: "Invalid Cursor model selection.",
+      });
+    }
+
+    const generated = yield* runAcpTextGeneration(cursorAcpConfig, {
+      childProcessSpawner,
+      operation: "generateText",
+      cwd: input.cwd,
+      prompt: input.prompt,
+      outputSchemaJson: Schema.Struct({ text: Schema.String }),
+      rawTextFallback: { key: "text" },
+      modelSelection,
+      providerOptions: input.providerOptions,
+    });
+
+    return { text: sanitizeGeneratedText(generated.text) };
+  });
+
   const generateComposerPrediction: TextGenerationShape["generateComposerPrediction"] = Effect.fn(
     "CursorTextGeneration.generateComposerPrediction",
   )(function* (input) {
@@ -439,6 +465,7 @@ const makeCursorTextGeneration = Effect.gen(function* () {
     generateBranchName,
     generateThreadTitle,
     generateThreadRecap,
+    generateText,
     generateComposerPrediction,
     generateProjectDigest,
     generateAutomationIntent,

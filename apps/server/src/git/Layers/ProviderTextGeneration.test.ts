@@ -49,6 +49,9 @@ function createTextGenerationDouble(label: string) {
       recap: `${label} recap`,
     }),
   );
+  const generateText = vi.fn<TextGenerationShape["generateText"]>(() =>
+    Effect.succeed({ text: `${label} text` }),
+  );
   const generateComposerPrediction = vi.fn<TextGenerationShape["generateComposerPrediction"]>(() =>
     Effect.succeed({ suggestion: `${label} suggestion` }),
   );
@@ -90,6 +93,7 @@ function createTextGenerationDouble(label: string) {
       generateBranchName,
       generateThreadTitle,
       generateThreadRecap,
+      generateText,
       generateComposerPrediction,
       generateProjectDigest,
       generateAutomationIntent,
@@ -101,6 +105,7 @@ function createTextGenerationDouble(label: string) {
     generateBranchName,
     generateThreadTitle,
     generateThreadRecap,
+    generateText,
     generateComposerPrediction,
     generateAutomationIntent,
     evaluateAutomationCompletion,
@@ -189,6 +194,20 @@ describe("ProviderTextGenerationLive", () => {
     );
     expect(listRecentCommits).toHaveBeenCalledWith({ cwd: "/repo", limit: 10 });
     expect(execute).toHaveBeenCalledTimes(2);
+  });
+
+  it("routes caller-directed generateText through the selected provider", async () => {
+    const { layer, codex } = makeProviderTextGenerationTestLayer();
+    const result = await Effect.runPromise(
+      Effect.gen(function* () {
+        const service = yield* TextGeneration;
+        return yield* service.generateText({ cwd: "/repo", prompt: "Summarize this thread." });
+      }).pipe(Effect.provide(layer)),
+    );
+    expect(result).toEqual({ text: "codex text" });
+    expect(codex.generateText).toHaveBeenCalledWith(
+      expect.objectContaining({ cwd: "/repo", prompt: "Summarize this thread." }),
+    );
   });
 
   it.each(["conventional", "custom"] as const)(

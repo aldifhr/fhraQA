@@ -4,13 +4,13 @@ import {
   derivePinnedProjectIdsForSidebar,
   derivePinnedThreadIdsForSidebar,
   deriveSidebarProjectData,
+  collectRunningThreadFamilyIds,
+  isThreadRunningForSidebar,
   nestAgentCreatedThreadEntries,
   collectAgentCreatedDescendants,
   groupAgentCreatedChildren,
-  groupSidebarThreadFamilies,
   agentCreatedAncestorIds,
   describeAddProjectError,
-  excludeHiddenProjectAgentCoordinatorThreads,
   filterSidebarThreadsBySpace,
   findDeepestWorkspaceRootMatch,
   findWorkspaceRootMatch,
@@ -21,19 +21,14 @@ import {
   getPinnedThreadsForSidebar,
   getNextVisibleSidebarThreadId,
   getSidebarThreadIdsToPrewarm,
-  groupSidebarThreadsByProjectId,
   mergeGroupMemberThreadsIntoProjectBuckets,
+  groupSidebarThreadsByProjectId,
+  groupSidebarThreadFamilies,
   isLatestPinnedProjectMutation,
-  isProjectsSidebarSurface,
   getUnpinnedThreadsForSidebar,
   hasUnseenCompletion,
-  canSnoozeSidebarThread,
-  partitionSidebarThreadsByProjectIds,
-  normalizeSidebarView,
   isLatestPinnedThreadMutation,
   isLoopbackHostname,
-  isHiddenProjectAgentCoordinatorThread,
-  mayBelongToGroup,
   pruneProjectThreadListPagingForCollapsedProjects,
   recoverExistingAddProjectTarget,
   resolveAutomationCountBadge,
@@ -50,6 +45,7 @@ import {
   resolveSidebarProjectRowLabel,
   resolveThreadHoverCardMetadata,
   resolveThreadRowAriaLabel,
+  resolveThreadRowClassName,
   resolveThreadStatusPill,
   resolveThreadStatusTrailingIndicator,
   type ThreadStatusPill,
@@ -68,6 +64,10 @@ import {
   type Thread,
 } from "../types";
 
+/** Test-local stand-in for the sort the sidebar passes into bucket merging. */
+const sortThreadsById = <T extends { readonly id: string }>(threads: readonly T[]): T[] =>
+  [...threads].sort((left, right) => left.id.localeCompare(right.id));
+
 function makeLatestTurn(overrides?: {
   completedAt?: string | null;
   startedAt?: string | null;
@@ -82,32 +82,8 @@ function makeLatestTurn(overrides?: {
   };
 }
 
-describe("project agent sidebar hiding", () => {
-  it("hides the coordinator thread from child lists and visible counts", () => {
-    const coordinatorId = ThreadId.makeUnsafe("thread-coordinator");
-    const childId = ThreadId.makeUnsafe("thread-child");
-    const hiddenIds = new Set([coordinatorId]);
-    expect(isHiddenProjectAgentCoordinatorThread(coordinatorId, hiddenIds)).toBe(true);
-    expect(isHiddenProjectAgentCoordinatorThread(childId, hiddenIds)).toBe(false);
-    expect(
-      excludeHiddenProjectAgentCoordinatorThreads(
-        [{ id: coordinatorId }, { id: childId }],
-        hiddenIds,
-      ).map((thread) => thread.id),
-    ).toEqual([childId]);
-  });
-});
-
-describe("isProjectsSidebarSurface", () => {
-  it("enables Space shortcuts only where the Space switcher is visible", () => {
-    expect(isProjectsSidebarSurface({ isOnSettings: false, isOnGroups: false })).toBe(true);
-    expect(isProjectsSidebarSurface({ isOnSettings: false, isOnGroups: true })).toBe(false);
-    expect(isProjectsSidebarSurface({ isOnSettings: true, isOnGroups: false })).toBe(false);
-  });
-});
-
-describe("sidebar Space thread lists", () => {
-  it("scopes pins and snoozed projects to the selected Space while keeping chats global", () => {
+describe("sidebar thread lists", () => {
+  it("keeps every project's threads and chats global", () => {
     const spaceA = SpaceId.makeUnsafe("space-a");
     const spaceB = SpaceId.makeUnsafe("space-b");
     const projects = [
@@ -131,29 +107,22 @@ describe("sidebar Space thread lists", () => {
       studioWorkspaceRoot: null,
       groupsWorkspaceRoot: null,
     };
-
-    for (const [spaceId, projectId] of [
-      [spaceA, projects[0]!.id],
-      [spaceB, projects[1]!.id],
-    ] as const) {
-      const expected = [`thread-${projectId}`, "thread-chat"];
-      const snoozed = buildActivityViewModel({
-        threads: filterSidebarThreadsBySpace({ threads, projectById, spaceId, paths }),
-        pinnedThreadIdSet: new Set(pinnedThreadIds),
-      });
-      expect(snoozed.snoozed.map((thread) => thread.id)).toEqual(expected);
-      expect(snoozed.pinned).toEqual([]);
-      const pins = getPinnedThreadsForSidebar(
-        filterSidebarThreadsBySpace({
-          threads: threads.map((thread) => Object.assign({}, thread, { snoozedUntil: null })),
-          projectById,
-          spaceId,
-          paths,
-        }),
-        pinnedThreadIds,
-      );
-      expect(pins.map((thread) => thread.id)).toEqual(expected);
-    }
+    const expected = projects.map((project) => `thread-${project.id}`);
+    const snoozed = buildActivityViewModel({
+      threads: filterSidebarThreadsBySpace({ threads, projectById, spaceId: spaceA, paths }),
+      pinnedThreadIdSet: new Set(pinnedThreadIds),
+    });
+    expect(snoozed.snoozed.map((thread) => thread.id)).toEqual(expected);
+    const pins = getPinnedThreadsForSidebar(
+      filterSidebarThreadsBySpace({
+        threads: threads.map((thread) => Object.assign({}, thread, { snoozedUntil: null })),
+        projectById,
+        spaceId: spaceA,
+        paths,
+      }),
+      pinnedThreadIds,
+    );
+    expect(pins.map((thread) => thread.id)).toEqual(expected);
   });
 });
 
@@ -374,6 +343,16 @@ describe("resolveThreadRowAriaLabel", () => {
     expect(resolveThreadRowAriaLabel({ title: "  spaced  " })).toBe("Open spaced");
     expect(resolveThreadRowAriaLabel({ title: "   " })).toBe("Open thread");
     expect(resolveThreadRowAriaLabel({ title: "" })).toBe("Open thread");
+  });
+});
+
+describe("resolveThreadRowClassName", () => {
+  it("keeps the tree indent under a project and flattens top-level chat rows", () => {
+    const nested = resolveThreadRowClassName({ isActive: false, isSelected: false, nested: true });
+    const topLevel = resolveThreadRowClassName({ isActive: false, isSelected: false });
+
+    expect(nested).not.toContain("pl-2");
+    expect(topLevel).toContain("pl-2");
   });
 });
 
@@ -1354,248 +1333,6 @@ function makeSidebarThreadSummary(
     ...overrides,
   };
 }
-
-describe("normalizeSidebarView", () => {
-  it("maps a persisted Studio selection to the Groups view", () => {
-    expect(normalizeSidebarView("studio")).toBe("groups");
-    expect(normalizeSidebarView("groups")).toBe("groups");
-    expect(normalizeSidebarView("threads")).toBe("threads");
-    expect(normalizeSidebarView(null)).toBe("threads");
-    expect(normalizeSidebarView(undefined)).toBe("threads");
-    expect(normalizeSidebarView("bogus")).toBe("threads");
-  });
-});
-
-describe("canSnoozeSidebarThread", () => {
-  const hubId = ProjectId.makeUnsafe("hub");
-  const otherHubId = ProjectId.makeUnsafe("other-hub");
-  const repoId = ProjectId.makeUnsafe("repo");
-  const worker = makeSidebarThreadSummary({ id: ThreadId.makeUnsafe("worker"), projectId: repoId });
-  const ordinary = makeSidebarThreadSummary({
-    id: ThreadId.makeUnsafe("ordinary"),
-    projectId: repoId,
-  });
-  const coordinator = makeSidebarThreadSummary({
-    id: ThreadId.makeUnsafe("coordinator"),
-    projectId: hubId,
-  });
-  const input = {
-    groupProjectIds: new Set([hubId, otherHubId]),
-    summariesByProjectId: new Map([
-      [hubId, { memberThreadIds: [coordinator.id] }],
-      [otherHubId, { memberThreadIds: [worker.id] }],
-    ]),
-    coordinatorThreadIds: new Set<string>([coordinator.id]),
-    membersLoaded: true,
-  };
-
-  it("offers snooze for an ordinary chat, even in a repository a hub links", () => {
-    expect(canSnoozeSidebarThread({ ...input, thread: ordinary })).toBe(true);
-  });
-
-  it("withholds snooze from every chat while hubs exist and their member lists have not loaded", () => {
-    // Cold start: the hub rows arrived through the stream, so they carry no member list yet.
-    const loading = {
-      ...input,
-      summariesByProjectId: new Map([
-        [hubId, {}],
-        [otherHubId, {}],
-      ]),
-      membersLoaded: false,
-    };
-    expect(canSnoozeSidebarThread({ ...loading, thread: ordinary })).toBe(false);
-    expect(canSnoozeSidebarThread({ ...loading, thread: worker })).toBe(false);
-  });
-
-  it("offers snooze before the member lists load when the workspace has no hubs", () => {
-    expect(
-      canSnoozeSidebarThread({
-        ...input,
-        thread: ordinary,
-        groupProjectIds: new Set(),
-        summariesByProjectId: new Map(),
-        membersLoaded: false,
-      }),
-    ).toBe(true);
-  });
-
-  it("withholds snooze from the coordinator and from a hub worker in a linked repository", () => {
-    expect(canSnoozeSidebarThread({ ...input, thread: coordinator })).toBe(false);
-    expect(canSnoozeSidebarThread({ ...input, thread: worker })).toBe(false);
-  });
-
-  it("withholds snooze from a coordinator's new worker that no member list names yet", () => {
-    // It appears before its Hub index row, and a closed Hub never sends that row here.
-    const newWorker = makeSidebarThreadSummary({
-      id: ThreadId.makeUnsafe("new-worker"),
-      projectId: repoId,
-      creationSource: "fhra_mcp",
-      sourceThreadId: coordinator.id,
-    });
-    expect(canSnoozeSidebarThread({ ...input, thread: newWorker })).toBe(false);
-  });
-
-  it("offers snooze for a chat that another chat's agent created in a linked repository", () => {
-    const spawned = makeSidebarThreadSummary({
-      id: ThreadId.makeUnsafe("spawned"),
-      projectId: repoId,
-      creationSource: "fhra_mcp",
-      sourceThreadId: ordinary.id,
-    });
-    expect(canSnoozeSidebarThread({ ...input, thread: spawned })).toBe(true);
-  });
-
-  it("withholds snooze from chats in the hub's own project and from subagents", () => {
-    const hubChat = makeSidebarThreadSummary({
-      id: ThreadId.makeUnsafe("hub-chat"),
-      projectId: hubId,
-    });
-    const child = makeSidebarThreadSummary({
-      id: ThreadId.makeUnsafe("child"),
-      projectId: repoId,
-      parentThreadId: ordinary.id,
-    });
-    expect(canSnoozeSidebarThread({ ...input, thread: hubChat })).toBe(false);
-    expect(canSnoozeSidebarThread({ ...input, thread: child })).toBe(false);
-  });
-});
-
-describe("mayBelongToGroup", () => {
-  const hubId = ProjectId.makeUnsafe("hub");
-  const repoId = ProjectId.makeUnsafe("repo");
-  const workerId = ThreadId.makeUnsafe("worker");
-  const ordinaryId = ThreadId.makeUnsafe("ordinary");
-  const coordinatorId = ThreadId.makeUnsafe("coordinator");
-  const newWorkerId = ThreadId.makeUnsafe("new-worker");
-  const loaded = {
-    projectId: repoId,
-    creationSource: null,
-    sourceThreadId: null,
-    groupProjectIds: new Set([hubId]),
-    summariesByProjectId: new Map([[hubId, { memberThreadIds: [coordinatorId, workerId] }]]),
-    coordinatorThreadIds: new Set<string>([coordinatorId]),
-    membersLoaded: true,
-  };
-
-  it("tells a hub worker in a linked repository from an ordinary chat once members are known", () => {
-    expect(mayBelongToGroup({ ...loaded, threadId: workerId })).toBe(true);
-    expect(mayBelongToGroup({ ...loaded, threadId: ordinaryId })).toBe(false);
-  });
-
-  it("treats every chat as a possible member until the hub member lists load", () => {
-    const loading = {
-      ...loaded,
-      summariesByProjectId: new Map([[hubId, {}]]),
-      membersLoaded: false,
-    };
-    expect(mayBelongToGroup({ ...loading, threadId: ordinaryId })).toBe(true);
-    expect(mayBelongToGroup({ ...loading, threadId: workerId })).toBe(true);
-  });
-
-  it("treats a coordinator's new worker as a member before any member list names it", () => {
-    expect(
-      mayBelongToGroup({
-        ...loaded,
-        threadId: newWorkerId,
-        creationSource: "fhra_mcp",
-        sourceThreadId: coordinatorId,
-      }),
-    ).toBe(true);
-  });
-
-  it("reads worker provenance the way the server does", () => {
-    // Another chat's agent made this one, or the coordinator's provider made a subagent.
-    expect(
-      mayBelongToGroup({
-        ...loaded,
-        threadId: newWorkerId,
-        creationSource: "fhra_mcp",
-        sourceThreadId: ordinaryId,
-      }),
-    ).toBe(false);
-    expect(
-      mayBelongToGroup({
-        ...loaded,
-        threadId: newWorkerId,
-        creationSource: "provider_native",
-        sourceThreadId: coordinatorId,
-      }),
-    ).toBe(false);
-  });
-
-  it("needs no member lists in a workspace without hubs", () => {
-    expect(
-      mayBelongToGroup({
-        ...loaded,
-        threadId: ordinaryId,
-        groupProjectIds: new Set(),
-        summariesByProjectId: new Map(),
-        membersLoaded: false,
-      }),
-    ).toBe(false);
-  });
-});
-
-describe("partitionSidebarThreadsByProjectIds", () => {
-  it("keeps linked-repository hub workers out of Home restore candidates", () => {
-    const hubId = ProjectId.makeUnsafe("hub");
-    const repoId = ProjectId.makeUnsafe("repo");
-    const worker = makeSidebarThreadSummary({
-      id: ThreadId.makeUnsafe("worker"),
-      projectId: repoId,
-    });
-    const ordinary = makeSidebarThreadSummary({
-      id: ThreadId.makeUnsafe("ordinary"),
-      projectId: repoId,
-    });
-    const result = partitionSidebarThreadsByProjectIds(
-      [worker, ordinary],
-      new Set([hubId]),
-      new Map([[hubId, { memberThreadIds: [worker.id] }]]),
-    );
-    expect(result.nonGroupThreads).toEqual([ordinary]);
-    expect(result.groupThreads).toEqual([worker]);
-  });
-
-  it("ignores member indexes of projects outside the validated Hubs set", () => {
-    const thread = makeSidebarThreadSummary({ id: ThreadId.makeUnsafe("ordinary") });
-    const result = partitionSidebarThreadsByProjectIds(
-      [thread],
-      new Set(),
-      new Map([[thread.projectId, { memberThreadIds: [thread.id] }]]),
-    );
-    expect(result.nonGroupThreads).toEqual([thread]);
-  });
-
-  it("splits group threads (including legacy Studio rows) from the Threads surface", () => {
-    const projectThread = makeSidebarThreadSummary({
-      id: ThreadId.makeUnsafe("thread-project"),
-      projectId: ProjectId.makeUnsafe("project-app"),
-    });
-    const groupThread = makeSidebarThreadSummary({
-      id: ThreadId.makeUnsafe("thread-group"),
-      projectId: ProjectId.makeUnsafe("project-group"),
-    });
-    const legacyStudioThread = makeSidebarThreadSummary({
-      id: ThreadId.makeUnsafe("thread-studio"),
-      projectId: ProjectId.makeUnsafe("project-studio"),
-    });
-
-    const partitioned = partitionSidebarThreadsByProjectIds(
-      [projectThread, groupThread, legacyStudioThread],
-      new Set([ProjectId.makeUnsafe("project-group"), ProjectId.makeUnsafe("project-studio")]),
-    );
-
-    expect(partitioned.nonGroupThreads.map((thread) => thread.id)).toEqual(["thread-project"]);
-    expect(partitioned.groupThreads.map((thread) => thread.id)).toEqual([
-      "thread-group",
-      "thread-studio",
-    ]);
-  });
-});
-
-const sortThreadsById = (threads: readonly SidebarThreadSummary[]) =>
-  [...threads].toSorted((left, right) => left.id.localeCompare(right.id));
 
 describe("mergeGroupMemberThreadsIntoProjectBuckets", () => {
   const groupProjectId = ProjectId.makeUnsafe("project-group");
@@ -2585,5 +2322,40 @@ describe("collectAgentCreatedDescendants", () => {
       collectAgentCreatedDescendants(tid("p"), childrenByParent).map((thread) => thread.id),
     ).toEqual([tid("c1"), tid("c2"), tid("g")]);
     expect(collectAgentCreatedDescendants(tid("p"), null)).toEqual([]);
+  });
+});
+
+describe("running sidebar section", () => {
+  type RunningInput = Parameters<typeof isThreadRunningForSidebar>[0];
+  const running = (overrides: Partial<RunningInput>) =>
+    ({ hasLiveTailWork: false, latestTurn: null, session: null, ...overrides }) as RunningInput;
+
+  it("counts live work and connecting sessions as running", () => {
+    expect(isThreadRunningForSidebar(running({ session: { status: "running" } as never }))).toBe(
+      true,
+    );
+    expect(isThreadRunningForSidebar(running({ session: { status: "connecting" } as never }))).toBe(
+      true,
+    );
+    expect(isThreadRunningForSidebar(running({ hasLiveTailWork: true }))).toBe(true);
+    expect(isThreadRunningForSidebar(running({ session: { status: "ready" } as never }))).toBe(
+      false,
+    );
+  });
+
+  it("moves each running thread's whole family, not unrelated roots", () => {
+    const threads = [
+      { id: tid("a"), parentThreadId: null, sourceThreadId: null },
+      { id: tid("b"), parentThreadId: tid("a"), sourceThreadId: null },
+      { id: tid("c"), parentThreadId: null, sourceThreadId: tid("a") },
+      { id: tid("d"), parentThreadId: null, sourceThreadId: null },
+      { id: tid("e"), parentThreadId: tid("d"), sourceThreadId: null },
+      { id: tid("f"), parentThreadId: tid("e"), sourceThreadId: null },
+    ];
+    const familyIds = collectRunningThreadFamilyIds(
+      threads,
+      (thread) => thread.id === tid("a") || thread.id === tid("e"),
+    );
+    expect([...familyIds].toSorted()).toEqual([tid("a"), tid("b"), tid("c"), tid("e"), tid("f")]);
   });
 });

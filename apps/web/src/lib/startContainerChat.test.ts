@@ -9,96 +9,20 @@ import {
   type StartContainerChatResult,
 } from "./startContainerChat";
 
-const paths = {
-  homeDir: "/Users/tester",
-  chatWorkspaceRoot: "/Users/tester/Documents/Fhra/Chats",
-  studioWorkspaceRoot: "/Users/tester/Documents/Fhra/Studio",
-  groupsWorkspaceRoot: "/Users/tester/Documents/Fhra/Groups",
-};
-
 function successfulHandler() {
   return vi.fn(async (): Promise<StartContainerChatResult> => ({ ok: true, threadId: null }));
 }
 
 describe("startFreshChatForActiveSurface", () => {
-  it("keeps the global New chat action in a group container", async () => {
+  it("starts the home chat handler", async () => {
     const handleNewChat = successfulHandler();
-    const handleNewGroupChat = successfulHandler();
 
-    await startFreshChatForActiveSurface({
-      activeProject: {
-        kind: "group",
-        cwd: "/Users/tester/Documents/Fhra/Groups/Team A",
-      },
-      isGroupsRoute: false,
-      paths,
-      handleNewChat,
-      handleNewGroupChat,
-    });
+    await startFreshChatForActiveSurface({ handleNewChat });
 
-    expect(handleNewGroupChat).toHaveBeenCalledOnce();
-    expect(handleNewGroupChat).toHaveBeenCalledWith({ fresh: true });
-    expect(handleNewChat).not.toHaveBeenCalled();
-  });
-
-  it("keeps the global New chat action in the legacy Studio container", async () => {
-    const handleNewChat = successfulHandler();
-    const handleNewGroupChat = successfulHandler();
-
-    await startFreshChatForActiveSurface({
-      activeProject: {
-        kind: "studio",
-        cwd: "/Users/tester/Documents/Fhra/Studio",
-      },
-      isGroupsRoute: false,
-      paths,
-      handleNewChat,
-      handleNewGroupChat,
-    });
-
-    expect(handleNewGroupChat).toHaveBeenCalledOnce();
-    expect(handleNewGroupChat).toHaveBeenCalledWith({ fresh: true });
-    expect(handleNewChat).not.toHaveBeenCalled();
-  });
-
-  it("keeps the global New chat action on the Groups landing route", async () => {
-    const handleNewChat = successfulHandler();
-    const handleNewGroupChat = successfulHandler();
-
-    await startFreshChatForActiveSurface({
-      activeProject: null,
-      isGroupsRoute: true,
-      paths,
-      handleNewChat,
-      handleNewGroupChat,
-    });
-
-    expect(handleNewGroupChat).toHaveBeenCalledOnce();
-    expect(handleNewChat).not.toHaveBeenCalled();
-  });
-
-  it("keeps the global New chat action in Projects for ordinary or missing projects", async () => {
-    for (const activeProject of [
-      { kind: "project" as const, cwd: "/Users/tester/Developer/app" },
-      null,
-    ]) {
-      const handleNewChat = successfulHandler();
-      const handleNewGroupChat = successfulHandler();
-
-      await startFreshChatForActiveSurface({
-        activeProject,
-        isGroupsRoute: false,
-        paths,
-        handleNewChat,
-        handleNewGroupChat,
-      });
-
-      expect(handleNewChat).toHaveBeenCalledOnce();
-      // Home chat reuses the stored draft thread when one exists (so an in-progress
-      // draft survives switching threads) instead of forcing a fresh thread.
-      expect(handleNewChat).toHaveBeenCalledWith();
-      expect(handleNewGroupChat).not.toHaveBeenCalled();
-    }
+    expect(handleNewChat).toHaveBeenCalledOnce();
+    // Home chat reuses the stored draft thread when one exists (so an in-progress
+    // draft survives switching threads) instead of forcing a fresh thread.
+    expect(handleNewChat).toHaveBeenCalledWith();
   });
 });
 

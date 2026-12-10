@@ -3,7 +3,6 @@ import { RemoteDeviceTrustRepositoryLive } from "./persistence/Layers/RemoteDevi
 import { ProjectionThreadMessageRepositoryLive } from "./persistence/Layers/ProjectionThreadMessages";
 import { OrchestrationCommandReceiptRepositoryLive } from "./persistence/Layers/OrchestrationCommandReceipts";
 import { QueuedTurnPromotionRepositoryLive } from "./persistence/Layers/QueuedTurnPromotions";
-import { HubWorkRepositoryLive } from "./persistence/Layers/HubWorkRepository";
 import { ManagedAttachmentRepositoryLive } from "./persistence/Layers/ManagedAttachments";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { Layer } from "effect";
@@ -19,7 +18,6 @@ import { CheckpointDiffQueryLive } from "./checkpointing/Layers/CheckpointDiffQu
 import { CheckpointStoreLive } from "./checkpointing/Layers/CheckpointStore";
 import { CheckpointReactorLive } from "./orchestration/Layers/CheckpointReactor";
 import { OrchestrationReactorLive } from "./orchestration/Layers/OrchestrationReactor";
-import { HubOutputReactorLive } from "./orchestration/Layers/HubOutputReactor";
 import { ThreadGitMetadataReactorLive } from "./orchestration/Layers/ThreadGitMetadataReactor";
 import { ProviderCommandReactorLive } from "./orchestration/Layers/ProviderCommandReactor";
 import { ProviderRuntimeIngestionLive } from "./orchestration/Layers/ProviderRuntimeIngestion";
@@ -67,9 +65,6 @@ import { ServerEnvironmentLive } from "./environment/Layers/ServerEnvironment";
 import { AutomationRepositoryLive } from "./persistence/Layers/AutomationRepository";
 import { TodoRepositoryLive } from "./persistence/Layers/TodoRepository";
 import { TodoServiceLive } from "./todo/Layers/TodoService";
-import { ProjectAgentRepositoryLive } from "./persistence/Layers/ProjectAgentRepository";
-import { ProjectAgentReactorLive } from "./projectAgent/Layers/ProjectAgentReactor";
-import { ProjectAgentServiceLive } from "./projectAgent/Layers/ProjectAgentService";
 import { ProjectPullRequestPinsLive } from "./persistence/Layers/ProjectPullRequestPins";
 import { ProjectionTurnRepositoryLive } from "./persistence/Layers/ProjectionTurns";
 import { OrchestrationEventDeliveryRepositoryLive } from "./persistence/Layers/OrchestrationEventDeliveries";
@@ -157,8 +152,6 @@ export function makeServerRuntimeServicesLayer(
     ProjectionThreadMessageRepositoryLive,
     OrchestrationCommandReceiptRepositoryLive,
     QueuedTurnPromotionRepositoryLive,
-    HubWorkRepositoryLive,
-    ProjectAgentRepositoryLive,
     ManagedAttachmentRepositoryLive,
     AgentGatewayOperationRepositoryLive,
     OrchestrationEventDeliveryRepositoryLive,
@@ -179,7 +172,6 @@ export function makeServerRuntimeServicesLayer(
     TodoServiceLive,
     McpConnectorsLive,
     ManagedAttachmentCleanupLive,
-    HubOutputReactorLive,
     ThreadGitMetadataReactorLive,
     ThreadSnoozeReactorLive,
     ProjectMemoryReactorLive,
@@ -200,17 +192,15 @@ export function makeServerRuntimeServicesLayer(
     PullRequestServiceLive,
     ProviderRuntimeIngestionLive,
     ExternalMcpGatewayLive,
-    ProjectAgentServiceLive,
     AutomationSchedulerLive,
     AutomationRunReactorLive,
   ).pipe(Layer.provideMerge(tier2));
 
-  // Tier 4: Services depending on Tier 3 (AuthControlPlane, ProfileStatsArchive, ProjectAgentService).
+  // Tier 4: Services depending on Tier 3 (AuthControlPlane, ProfileStatsArchive).
   const tier4 = Layer.mergeAll(
     ServerAuthLive,
     ThreadDeletionReactorLive,
     ProviderCommandReactorLive,
-    ProjectAgentReactorLive,
     AgentGatewayLive,
   ).pipe(Layer.provideMerge(tier3));
 

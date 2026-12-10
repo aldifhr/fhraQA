@@ -8,7 +8,6 @@
 import { Schema } from "effect";
 
 import { EnvironmentId, ProjectId, ThreadId, TurnId } from "./baseSchemas";
-import { HubRoleId } from "./hubRoles";
 import { ModelSelection, ProviderKind, RuntimeMode } from "./orchestration";
 import { ProviderModelDescriptor } from "./providerDiscovery";
 import { ProviderInstanceId } from "./providerInstance";
@@ -90,18 +89,6 @@ export const FhraCreateThreadSpec = Schema.Struct({
   // External integrations need the "computer:control" scope; provider sessions
   // cannot delegate computer control to created threads.
   enableComputerControl: Schema.optional(Schema.Boolean),
-  // Proposed identity of one task inside a Hub request. The coordinator may
-  // propose it; the Hub routing service freezes the normalized key at the first
-  // persisted decision, so a retry reuses the same worker instead of creating a
-  // second one. Ignored outside Hubs.
-  taskKey: Schema.optional(Schema.String.check(Schema.isNonEmpty()).check(Schema.isMaxLength(128))),
-  // Stable identity of the role this task runs as. The coordinator proposes it;
-  // the Hub validates it against the configured roster and freezes it with the
-  // task decision. Ignored outside Hubs.
-  roleId: Schema.optional(HubRoleId),
-  // Short reason recorded with the routing decision and shown on the task card.
-  // It authorizes nothing and is not part of task identity.
-  routingReason: Schema.optional(Schema.String.check(Schema.isMaxLength(500))),
 });
 export type FhraCreateThreadSpec = typeof FhraCreateThreadSpec.Type;
 

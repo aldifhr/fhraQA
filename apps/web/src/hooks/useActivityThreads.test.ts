@@ -1,4 +1,4 @@
-import { ProjectId, ThreadId, type ProjectAgentSummary } from "@fhra/contracts";
+import { ProjectId, ThreadId } from "@fhra/contracts";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { AppState } from "../store";
@@ -6,8 +6,6 @@ import type { SidebarThreadSummary } from "../types";
 
 const harness = vi.hoisted(() => ({
   state: {} as AppState,
-  coordinatorIds: new Set<string>(),
-  summaries: new Map<ProjectId, Pick<ProjectAgentSummary, "memberThreadIds">>(),
 }));
 
 // Exercise the hook's real selectors and derivation without mounting unrelated UI.
@@ -18,26 +16,6 @@ vi.mock("react", async () => ({
 vi.mock("../store", () => ({
   useStore: (selector: (state: AppState) => unknown) => selector(harness.state),
 }));
-vi.mock("../workspacePathsStore", () => ({
-  useWorkspacePathsStore: (selector: (state: Record<string, string | null>) => unknown) =>
-    selector({
-      homeDir: "/tmp/snooze-test",
-      chatWorkspaceRoot: null,
-      studioWorkspaceRoot: null,
-      groupsWorkspaceRoot: null,
-    }),
-}));
-vi.mock("../components/chat/project/useProjectAgentSummaries", () => ({
-  useCoordinatorThreadIds: () => harness.coordinatorIds,
-  useProjectAgentSummariesStore: (selector: (state: unknown) => unknown) =>
-    selector({ summariesByProjectId: harness.summaries }),
-}));
-
-vi.mock("../betaFeatures", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../betaFeatures")>()),
-  GROUPS_ON: true,
-}));
-
 import { useActivityThreads } from "./useActivityThreads";
 
 function makeThread(
@@ -73,11 +51,6 @@ function setThreads(threads: SidebarThreadSummary[]) {
   } as unknown as AppState;
 }
 
-beforeEach(() => {
-  harness.coordinatorIds = new Set();
-  harness.summaries = new Map();
-});
-
 describe("useActivityThreads snooze visibility", () => {
   it("retains an overdue snoozed pin for its section while excluding it from ordinary lists", () => {
     setThreads([
@@ -92,31 +65,4 @@ describe("useActivityThreads snooze visibility", () => {
     expect(result.visibleNonGroupThreads.map((thread) => thread.id)).toEqual(["normal"]);
     expect(useActivityThreads({ hideAutomationRunThreads: true })).toBe(result);
   });
-
-  it("keeps hidden coordinators hidden and restores a server-cleared snooze", () => {
-    harness.coordinatorIds = new Set(["coordinator"]);
-    const snoozedUntil = "2026-10-02T12:00:00.000Z";
-    setThreads([
-      makeThread("coordinator", { snoozedUntil }),
-      makeThread("returned", { snoozedUntil: null, snoozeReminderAt: "2026-10-02T11:00:00.000Z" }),
-    ]);
-    const result = useActivityThreads({ hideAutomationRunThreads: true });
-    expect(result.activityNonGroupThreads.map((thread) => thread.id)).toEqual(["returned"]);
-    expect(result.visibleNonGroupThreads.map((thread) => thread.id)).toEqual(["returned"]);
-  });
-});
-
-it("updates Home candidates when a repository thread becomes a hub member", () => {
-  const hubId = ProjectId.makeUnsafe("hub");
-  const worker = makeThread("worker");
-  const ordinary = makeThread("ordinary");
-  setThreads([worker, ordinary]);
-  harness.state.projects = [{ id: hubId, kind: "group", cwd: "/tmp/hub" }] as AppState["projects"];
-  const before = useActivityThreads({ hideAutomationRunThreads: true });
-  expect(before.visibleNonGroupThreads).toEqual([worker, ordinary]);
-  harness.summaries = new Map([[hubId, { memberThreadIds: [worker.id] }]]);
-  const after = useActivityThreads({ hideAutomationRunThreads: true });
-  expect(after.visibleNonGroupThreads).toEqual([ordinary]);
-  expect(after.activityNonGroupThreads).toEqual([ordinary]);
-  expect(after.groupThreads).toEqual([worker]);
 });

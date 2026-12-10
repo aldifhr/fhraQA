@@ -18,6 +18,10 @@ const nativeApi = vi.hoisted(() => ({
   })),
 }));
 
+// 1x1 transparent PNG, enough for the logo upload to decode and downscale.
+const TINY_PNG_BASE64 =
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
+
 vi.mock("../nativeApi", () => {
   const api = {
     filesystem: { browse: nativeApi.browse },
@@ -75,8 +79,6 @@ describe("CreateProjectDialog GitHub source", () => {
       <CreateProjectDialog
         open
         githubProvisioningAvailable
-        spaces={[]}
-        activeSpaceId={null}
         defaultCloneParent="/workspace"
         onOpenChange={vi.fn()}
         onSubmit={onSubmit}
@@ -103,7 +105,7 @@ describe("CreateProjectDialog GitHub source", () => {
       workspaceRoot: "/workspace",
       additionalFolders: [],
       createIfMissing: false,
-      spaceId: null,
+      appearance: null,
     });
   });
 
@@ -121,8 +123,6 @@ describe("CreateProjectDialog GitHub source", () => {
       <CreateProjectDialog
         open
         githubProvisioningAvailable={false}
-        spaces={[]}
-        activeSpaceId={null}
         defaultCloneParent="/workspace"
         onOpenChange={vi.fn()}
         onSubmit={onSubmit}
@@ -153,8 +153,6 @@ describe("CreateProjectDialog GitHub source", () => {
       <CreateProjectDialog
         open
         githubProvisioningAvailable={false}
-        spaces={[]}
-        activeSpaceId={null}
         defaultCloneParent="/workspace"
         onOpenChange={vi.fn()}
         onSubmit={vi.fn()}
@@ -177,8 +175,6 @@ describe("CreateProjectDialog GitHub source", () => {
       <CreateProjectDialog
         open
         githubProvisioningAvailable={false}
-        spaces={[]}
-        activeSpaceId={null}
         defaultCloneParent="/Users/test/Developer"
         onOpenChange={vi.fn()}
         onSubmit={vi.fn()}
@@ -198,8 +194,6 @@ describe("CreateProjectDialog GitHub source", () => {
       <CreateProjectDialog
         open
         githubProvisioningAvailable
-        spaces={[]}
-        activeSpaceId={null}
         defaultCloneParent="/Users/test/Developer"
         onOpenChange={onOpenChange}
         onSubmit={onSubmit}
@@ -222,7 +216,6 @@ describe("CreateProjectDialog GitHub source", () => {
       repository: "openai/codex",
       destinationParent: "/Users/test/Developer",
       directoryName: "codex",
-      spaceId: null,
     });
     expect(value.operationId).toEqual(expect.any(String));
     expect(options.signal).toBeInstanceOf(AbortSignal);
@@ -234,8 +227,6 @@ describe("CreateProjectDialog GitHub source", () => {
       <CreateProjectDialog
         open
         githubProvisioningAvailable
-        spaces={[]}
-        activeSpaceId={null}
         defaultCloneParent="/Users/test/Developer"
         onOpenChange={vi.fn()}
         onSubmit={onSubmit}
@@ -269,8 +260,6 @@ describe("CreateProjectDialog GitHub source", () => {
         <CreateProjectDialog
           open={open}
           githubProvisioningAvailable
-          spaces={[]}
-          activeSpaceId={null}
           defaultCloneParent="/Users/test"
           onOpenChange={(nextOpen) => {
             onOpenChange(nextOpen);
@@ -336,8 +325,6 @@ async function renderRemote(
         <CreateProjectDialog
           open={open}
           githubProvisioningAvailable={false}
-          spaces={[]}
-          activeSpaceId={null}
           defaultCloneParent="/local-only/path"
           onOpenChange={setOpen}
           onSubmit={onSubmit}
@@ -483,8 +470,6 @@ async function renderLocalDialog(onSubmit = vi.fn().mockResolvedValue(undefined)
     <CreateProjectDialog
       open
       githubProvisioningAvailable={false}
-      spaces={[]}
-      activeSpaceId={null}
       defaultCloneParent="/Users/test/Developer"
       onOpenChange={vi.fn()}
       onSubmit={onSubmit}
@@ -590,5 +575,31 @@ describe("CreateProjectDialog multi-folder projects", () => {
       .toHaveTextContent("packages is inside web. Add only one of them.");
     expect(page.getByRole("button", { name: "Remove packages" }).query()).toBeNull();
     expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  it("submits the chosen project logo with the project", async () => {
+    const onSubmit = await renderLocalDialog();
+    await page.getByLabelText("Project folder path").fill("/repos/web");
+    await page.getByRole("radio", { name: "Rose" }).click();
+    await page.getByRole("button", { name: "Create project" }).click();
+    await vi.waitFor(() => expect(onSubmit).toHaveBeenCalledOnce());
+    expect(onSubmit.mock.calls[0]?.[0]).toMatchObject({
+      appearance: { kind: "gradient", gradient: "rose" },
+    });
+  });
+
+  it("submits an uploaded logo image", async () => {
+    const onSubmit = await renderLocalDialog();
+    await page.getByLabelText("Project folder path").fill("/repos/web");
+    const fileInput = document.querySelector<HTMLInputElement>('input[type="file"]');
+    expect(fileInput).not.toBeNull();
+    const bytes = Uint8Array.from(atob(TINY_PNG_BASE64), (char) => char.charCodeAt(0));
+    await userEvent.upload(fileInput!, new File([bytes], "logo.png", { type: "image/png" }));
+    await vi.waitFor(() =>
+      expect(document.querySelector('img[src^="data:image/png"]')).not.toBeNull(),
+    );
+    await page.getByRole("button", { name: "Create project" }).click();
+    await vi.waitFor(() => expect(onSubmit).toHaveBeenCalledOnce());
+    expect(onSubmit.mock.calls[0]?.[0]).toMatchObject({ appearance: { kind: "image" } });
   });
 });

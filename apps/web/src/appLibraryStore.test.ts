@@ -12,14 +12,6 @@ describe("useAppLibraryStore", () => {
     useAppLibraryStore.setState(useAppLibraryStore.getInitialState(), true);
   });
 
-  it("installs and removes an extra app", () => {
-    const extra = APP_CATALOG.find((app) => !app.builtIn)!;
-    useAppLibraryStore.getState().toggleApp(extra.id);
-    expect(useAppLibraryStore.getState().installedAppIds).toEqual([extra.id]);
-    useAppLibraryStore.getState().toggleApp(extra.id);
-    expect(useAppLibraryStore.getState().installedAppIds).toEqual([]);
-  });
-
   it("ignores built-in and unknown ids", () => {
     const builtIn = APP_CATALOG.find((app) => app.builtIn)!;
     useAppLibraryStore.getState().installApp(builtIn.id);

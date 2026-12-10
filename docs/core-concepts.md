@@ -182,10 +182,11 @@ Keybindings from a remote chat takes you to the controlling app's settings.
 
 Wherever a project appears (sidebar rows, pinned rail shortcuts, hover cards, search, pickers, and the
 Edit project preview), its glyph is the project's local favicon when one is available, with a folder
-as the fallback. An emoji, icon, or folder color chosen in Edit project takes priority over the
-detected favicon. The folder opens and closes with its sidebar row; a pinned row, or a row showing
-any other glyph, adds a chevron for that state. Detected logos must be image files inside the project;
-links to files outside it are ignored, and logo documents cannot run scripts.
+as the fallback. An emoji, icon, gradient, uploaded logo, or folder color chosen in Create
+project or Edit project takes priority over the detected favicon. The folder opens and closes
+with its sidebar row; a pinned row, or a row showing any other glyph, adds a chevron for that
+state. Detected logos must be image files inside the project; links to files outside it are
+ignored, and logo documents cannot run scripts.
 
 The project picker shows registered projects and local folders. Creating a task worktree does not
 add another project entry. If the current draft already uses an unregistered folder, the picker keeps
@@ -287,6 +288,11 @@ Calculators recompute as you move a slider or type a value. Checklists can be ti
 follow-up choice sends it as your next message, or adds it to the composer for review if it already holds text, attachments, or context. What you change in a visual is kept while you scroll. Anything the components cannot draw,
 such as a diagram, the agent sends as a self-contained HTML page instead; the rest of this section
 covers those pages.
+
+For design recommendations or mockups, `design-options` can show two to four selectable variants.
+Each option may include its own self-contained HTML preview, so the agent can present actual visual
+designs side by side; wireframe layouts remain available for quick recommendations. HTML previews
+run in the desktop app. Plain browsers show the wireframe fallback.
 
 While a turn runs, a visual its answer has not placed yet waits for that answer, so the reply
 does not jump. A visual the agent never places appears above the answer, under **Worked for**,

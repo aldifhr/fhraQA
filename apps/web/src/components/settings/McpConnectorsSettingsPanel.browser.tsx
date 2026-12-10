@@ -70,6 +70,36 @@ it.each(["slack", null])(
   },
 );
 
+it("adds a custom connector with the typed name and URL", async () => {
+  api.listMcpConnectors.mockResolvedValue([]);
+  api.connectMcpConnector.mockResolvedValue({
+    authorizationUrl: "https://example.com/authorize",
+    connector: null,
+  });
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const screen = await render(
+    <QueryClientProvider client={queryClient}>
+      <McpConnectorsSettingsPanel active />
+    </QueryClientProvider>,
+  );
+  try {
+    await screen.getByRole("button", { name: "Add custom", exact: true }).click();
+    await screen.getByLabelText("Connector name", { exact: true }).fill("My MCP");
+    await screen
+      .getByLabelText("MCP server URL", { exact: true })
+      .fill("https://mcp.acme.test/mcp");
+    await screen.getByRole("button", { name: "Continue", exact: true }).click();
+    await screen.getByRole("button", { name: "Continue to My MCP", exact: true }).click();
+    await expect
+      .poll(() => api.connectMcpConnector.mock.calls.at(-1)?.[0])
+      .toEqual({ url: "https://mcp.acme.test/mcp", name: "My MCP" });
+  } finally {
+    await screen.unmount();
+    queryClient.clear();
+    vi.clearAllMocks();
+  }
+});
+
 it("shows an exact stdio approval card and applies it only after the user approves", async () => {
   await page.viewport(1100, 900);
   const proposal: McpConnectorProposal = {

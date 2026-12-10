@@ -15,10 +15,7 @@ import {
 } from "~/components/settings/AdvancedSettingsPanel";
 import { AccountsSettingsPanel } from "~/components/settings/accounts/AccountsSettingsPanel";
 import { ComputerSettingsPanel } from "~/components/settings/ComputerSettingsPanel";
-import {
-  ArchivedSettingsPanel,
-  WorktreesSettingsPanel,
-} from "~/components/settings/ConversationStorageSettingsPanels";
+import { WorktreesSettingsPanel } from "~/components/settings/ConversationStorageSettingsPanels";
 import {
   AppSnapSettingsPanel,
   NotificationsSettingsPanel,
@@ -219,7 +216,6 @@ export function SettingsDialog(props: {
                 updateSettings={updateSettings}
               />
               <WorktreesSettingsPanel active={activeSection === "worktrees"} />
-              <ArchivedSettingsPanel active={activeSection === "archived"} />
               <ModelsSettingsPanel
                 active={activeSection === "models"}
                 settings={settings}

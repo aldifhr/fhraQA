@@ -82,7 +82,6 @@ function RailFixture({
     order: resolveTasksSurfaceSlot([...RAIL_ORDERABLE_ITEM_IDS], flavor === "beta"),
     hidden: new Set(),
     activeItem: "home",
-    studioAvailable: flavor === "beta",
     inboxAvailable: flavor === "beta",
   });
   // Stable has two fewer fixed destinations. Three Stable shortcuts and one
@@ -94,7 +93,7 @@ function RailFixture({
         <AppRail
           items={ids.map(item)}
           shortcuts={Array.from({ length: shortcutCount }, (_, index) => ({
-            ...item("spaces"),
+            ...item("home"),
             id: `space:${index}`,
             label: `Space ${index + 1}`,
           }))}

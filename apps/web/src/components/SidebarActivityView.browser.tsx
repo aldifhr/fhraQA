@@ -77,6 +77,12 @@ vi.mock("@tanstack/react-router", async (importOriginal) => ({
   useLocation: ({ select }: { select: (location: { href: string }) => unknown }) =>
     select({ href: remoteFixture.href }),
 }));
+// The card's own answering behavior is covered beside it; here only its placement matters.
+vi.mock("./chat/ThreadDecisionCard", () => ({
+  ThreadDecisionCard: ({ threadId }: { threadId: ThreadId }) => (
+    <span data-testid={`thread-decision-${threadId}`} />
+  ),
+}));
 
 const projectFavicon = `data:image/svg+xml,${encodeURIComponent(
   '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><circle cx="8" cy="8" r="8" fill="red"/></svg>',
@@ -603,7 +609,7 @@ describe("SidebarActivityView", () => {
     const remoteFooter = remoteContent.querySelector<HTMLElement>(
       '[data-slot="activity-thread-footer"]',
     )!;
-    expect(remoteFooter.textContent).toBe("Project B");
+    expect(remoteFooter.textContent).toContain("Project B");
     expect(remoteFooter.querySelector('[data-slot="remote-thread-marker"]')).toBeNull();
     expect(remoteContent.querySelector('[data-slot="remote-thread-marker"]')).not.toBeNull();
     // Remote rows open the same hover card as local ones.
@@ -944,7 +950,7 @@ describe("SidebarActivityView", () => {
     await mounted.unmount();
   });
 
-  it("keeps the project identity and the branch on the project line, and marks a worktree beside the title", async () => {
+  it("keeps the project identity in the row's avatar and marks a worktree beside the title", async () => {
     const appearance: ProjectAppearance = { kind: "emoji", emoji: "🚀" };
     const thread = makeThread(0, { branch: "feature/sidebar-icons" });
     const worktree = makeThread(1, {
@@ -961,20 +967,15 @@ describe("SidebarActivityView", () => {
     const wrapper = () => activityRowWrapper(thread);
     const footer = () => activityRowFooter(thread);
     await vi.waitFor(() => {
-      const line = footer();
-      expect(line.querySelector('[aria-label="Worktree"]')).toBeNull();
-      expect(line.textContent).toContain(appearance.emoji);
-      expect(line.querySelector("img")).toBeNull();
+      const avatar = wrapper().querySelector('[data-slot="activity-thread-avatar"]');
+      expect(avatar?.textContent).toContain(appearance.emoji);
+      expect(avatar?.querySelector("img")).toBeNull();
+      expect(footer().querySelector('[aria-label="Worktree"]')).toBeNull();
     });
     expect(footer().textContent).toContain("Project A");
-    expect(footer().textContent).toContain("feature/sidebar-icons");
-    // A worktree keeps the project's glyph on its project line and is marked once, beside
-    // the title, as on the project list's thread rows.
-    const worktreeLine = activityRowFooter(worktree);
-    expect(worktreeLine.querySelector('[aria-label="Worktree"]')).toBeNull();
-    expect(worktreeLine.innerHTML).toBe(
-      footer().innerHTML.replace("feature/sidebar-icons", "feature/worktree"),
-    );
+    // The meta line stays short: the branch is on the hover card, not in the row.
+    expect(footer().textContent).not.toContain("feature/sidebar-icons");
+    // A worktree is marked once, beside the title, as on the project list's thread rows.
     const worktreeTitle = activityRowWrapper(worktree).querySelector<HTMLElement>(
       '[data-slot="activity-thread-title"]',
     )!;
@@ -982,7 +983,7 @@ describe("SidebarActivityView", () => {
     expect(worktreeGlyphs).toHaveLength(1);
     expect(worktreeGlyphs[0]!.parentElement).toBe(worktreeTitle.parentElement);
     expect(wrapper().querySelector('[aria-label="Worktree"]')).toBeNull();
-    // Nothing sits above the title; the project line sits below the reply.
+    // The title leads its column; the project line sits under it.
     const title = wrapper().querySelector<HTMLElement>('[data-slot="activity-thread-title"]')!;
     expect(title.parentElement).toBe(title.parentElement!.parentElement!.firstElementChild);
     expect(title.textContent).not.toContain("Project A");
@@ -1071,7 +1072,7 @@ describe("SidebarActivityView", () => {
     }
   });
 
-  it("names a plain checkout by its folder and keeps the PR whole before the branch", async () => {
+  it("names a plain checkout by its folder and keeps the PR whole in the project line", async () => {
     const local = makeThread(810, {
       title: "Local checkout",
       branch: "fhra/frontend-consistency-fixes-for-every-settings-screen",
@@ -1095,30 +1096,25 @@ describe("SidebarActivityView", () => {
     );
     try {
       const localFooter = activityRowFooter(local);
-      expect(localFooter.textContent).toBe(
-        "Project A#2186fhra/frontend-consistency-fixes-for-every-settings-screen",
-      );
+      expect(localFooter.textContent).toContain("Project A");
+      expect(localFooter.textContent).toContain("#2186");
       expect(localFooter.querySelector('[aria-label="Worktree"]')).toBeNull();
 
       // A chat keeps its folder and name, and its PR.
-      expect(activityRowFooter(chatWithPr).textContent).toBe("Fhra#2187");
-      expect(activityRowFooter(chat).textContent).toBe("Fhra");
+      expect(activityRowFooter(chatWithPr).textContent).toContain("Fhra#2187");
+      expect(activityRowFooter(chat).textContent).toContain("Fhra");
     } finally {
       await mounted.unmount();
     }
   });
 
-  it("previews the latest reply under the title and keeps the PR a target of its own", async () => {
-    const reply =
-      "Fixed 6 off-scale paddings across the settings screens. PR is ready for review, and the snapshot tests were rerun on every platform so nothing else should move.";
+  it("keeps the PR a target of its own inside the row", async () => {
     const unread = makeThread(800, {
       title: "Design-taste consistency checker",
-      latestReplyPreview: reply,
       lastVisitedAt: "2026-08-02T09:00:00.000Z",
     });
     const seen = makeThread(801, {
       title: "Codice handle URL pubblico",
-      latestReplyPreview: reply,
     });
     const merged: OrchestrationThreadPullRequest = {
       number: 2171,
@@ -1128,7 +1124,7 @@ describe("SidebarActivityView", () => {
       headBranch: "feat/handles",
       state: "merged",
     };
-    const silent = makeThread(802, { title: "No reply yet" });
+    const plain = makeThread(802, { title: "No PR yet" });
     const pr: OrchestrationThreadPullRequest = {
       number: 2186,
       title: "Fix off-scale paddings",
@@ -1143,7 +1139,7 @@ describe("SidebarActivityView", () => {
     const mounted = await render(
       <div className="w-80">
         {renderActivity({
-          threads: [unread, seen, silent],
+          threads: [unread, seen, plain],
           prByThreadId: new Map([
             [unread.id, pr],
             [seen.id, merged],
@@ -1164,11 +1160,6 @@ describe("SidebarActivityView", () => {
       </div>,
     );
     try {
-      const unreadReply = activityRowPart(unread, "p")!;
-      expect(unreadReply.textContent).toBe(reply);
-      // No reply, no reply line.
-      expect(activityRowPart(silent, "p")).toBeNull();
-
       // The PR is plain icon + number in its state's color, yet a button of its own, outside
       // the row's, named for what it does, with a target reaching past its glyphs.
       const chip = page.getByRole("button", { name: "Open pull request #2186" });
@@ -1182,15 +1173,32 @@ describe("SidebarActivityView", () => {
       chipElement.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
       expect(onRenameThread).not.toHaveBeenCalled();
 
-      // Everywhere else the whole row, reply included, opens the thread.
-      await page.getByTestId(`activity-thread-${unread.id}`).click();
+      // Everywhere else the whole row opens the thread (the PR chip stays its own target).
+      const title = activityRowPart(unread, '[data-slot="activity-thread-title"]')!;
+      await page.getByTestId(`activity-thread-${unread.id}`).click({ position: { x: 100, y: 10 } });
       expect(onOpenThread).toHaveBeenCalledExactlyOnceWith(unread.id);
       expect(
         document.elementFromPoint(
-          unreadReply.getBoundingClientRect().left + 4,
-          unreadReply.getBoundingClientRect().top + 4,
+          title.getBoundingClientRect().left + 4,
+          title.getBoundingClientRect().top + 4,
         ),
       ).toBe(activityRowButton(unread));
+    } finally {
+      await mounted.unmount();
+    }
+  });
+
+  it("mounts the decision card under a thread waiting on an answer, and only there", async () => {
+    const waiting = makeThread(900, { hasPendingUserInput: true });
+    const running = makeThread(901);
+    const mounted = await render(renderActivity({ threads: [waiting, running] }));
+    try {
+      await vi.waitFor(() => {
+        expect(
+          document.querySelector(`[data-testid="thread-decision-${waiting.id}"]`),
+        ).not.toBeNull();
+      });
+      expect(document.querySelector(`[data-testid="thread-decision-${running.id}"]`)).toBeNull();
     } finally {
       await mounted.unmount();
     }

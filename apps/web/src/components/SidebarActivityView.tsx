@@ -31,13 +31,13 @@ import {
   ClearReadIcon,
   ClockIcon,
   FolderIcon,
-  GitBranchIcon,
   GlobeIcon,
   NewThreadIcon,
   SortIcon,
   UsageGaugeIcon,
   WorktreeIcon,
 } from "~/lib/icons";
+import { formatRelativeTime } from "~/lib/relativeTime";
 import { beginThreadDrag, endThreadDrag } from "~/lib/threadDrag";
 import { cn } from "~/lib/utils";
 import {
@@ -59,6 +59,7 @@ import type { Project, SidebarThreadSummary } from "../types";
 import type { WorkspaceThreadEntry } from "../lib/hosts/workspaceSidebar";
 import { WorkspaceThreadActions } from "./hosts/WorkspaceProjects";
 import { ComposerPickerMenuPopup } from "./chat/ComposerPickerMenuPopup";
+import { ThreadDecisionCard } from "./chat/ThreadDecisionCard";
 import { ProviderIcon } from "./ProviderIcon";
 import { SnoozeCountdown } from "./SnoozeCountdown";
 import { ProjectSidebarIcon } from "./ProjectSidebarIcon";
@@ -66,7 +67,6 @@ import { PrStateChip, PrStateCountChip } from "./pullRequest/PrStateChip";
 import {
   createSidebarThreadHoverAnchorId,
   resolveSidebarThreadListPaging,
-  resolveThreadDisplayBranch,
   resolveThreadProjectLabel,
   resolveThreadStatusTrailingIndicator,
   type ThreadStatusPill,
@@ -87,7 +87,6 @@ import {
   mostUrgentActivityPriorityTier,
   resolveActivityPriority,
   resolveActivityPriorityTier,
-  resolveActivityRowEmphasis,
   resolveActivityRowPullRequests,
   resolveActivityScope,
   resolveChildThreadsTier,
@@ -138,6 +137,10 @@ import { useTranslation } from "~/i18n";
 
 // The status glyph and hover actions sit at the right of the title line, the row's first.
 const ACTIVITY_ROW_TITLE_SLOT_CLASS_NAME = "absolute top-2 right-1";
+// Selected Activity row: a filled pill, the way an inbox list marks the open item,
+// instead of the sidebar's margin rule.
+const ACTIVITY_ROW_ACTIVE_CLASS_NAME =
+  "bg-[var(--sidebar-selected)] text-[var(--sidebar-accent-foreground)] hover:bg-[var(--sidebar-selected)] hover:text-[var(--sidebar-accent-foreground)]";
 const ACTIVITY_ROW_ACTIONS_REVEAL_CLASS_NAME =
   "inline-flex opacity-0 transition-opacity group-hover/activity-row:opacity-100 group-focus-within/activity-row:opacity-100";
 // The project line's PR, its own press target above the row's.
@@ -189,6 +192,7 @@ export function ActivityThreadRow({
   renderHoverCard,
   rowRef,
   childThreads,
+  nowMs = Date.now(),
   liveness = null,
   livenessNowMs = Date.now(),
 }: {
@@ -223,36 +227,35 @@ export function ActivityThreadRow({
    * provider glyph, and the family's stem drops from it while unfolded.
    */
   childThreads?: ActivityRowChildThreads | undefined;
+  /** Coarse clock for the row's relative time; the view ticks it each minute. */
+  nowMs?: number;
 }) {
-  const { t } = useTranslation();
+  const { t, formatLocale } = useTranslation();
   const homeDir = useWorkspacePathsStore((store) => store.homeDir);
   const chatWorkspaceRoot = useWorkspacePathsStore((store) => store.chatWorkspaceRoot);
   const noun = threadNounForProject(project ?? null, { homeDir, chatWorkspaceRoot });
 
-  const provider = thread.session?.provider ?? thread.modelSelection.provider;
   const hoverAnchorId = createSidebarThreadHoverAnchorId({
     scope: "activity",
     threadId: thread.id,
   });
   const actionToneClassName = "text-[var(--color-text-foreground-tertiary)]";
-  // One trailing slot, top-right, shared by every status: the accent dot for an
-  // unread completion and the running spinner (or state dot) for everything
-  // else — same rule and same glyphs the classic thread/project rows use.
+  // One leading slot carries every status: the accent dot for an unread completion, the
+  // running spinner, or the glyph of a state that waits on the user. Same rule and same
+  // glyphs the classic thread/project rows use.
   const trailingStatus = resolveThreadStatusTrailingIndicator({
     status,
     isActive: isOpen,
     slotOccupied: Boolean(threadJumpLabel),
   });
-  const emphasis = resolveActivityRowEmphasis(
-    resolveThreadStatusTrailingIndicator({ status, isActive: isOpen }),
-  );
   const livenessBadge = liveness
     ? resolveThreadLivenessBadge({ row: liveness, nowMs: livenessNowMs })
     : null;
-  const replyPreview = thread.latestReplyPreview;
+  // A failed turn reads as a completion in the sidebar; the row names it in the meta line.
+  const failed = thread.latestTurn?.state === "error" && trailingStatus?.label === "Completed";
   // Rename/context-menu gestures live on the row wrapper (not the row button) so
-  // they also fire over the trailing status and hover-action cluster, which are
-  // absolutely positioned siblings of the button.
+  // they also fire over the hover-action cluster, which is an absolutely positioned
+  // sibling of the button.
   const rowGestures = external
     ? undefined
     : createSidebarThreadRowGestures({
@@ -264,28 +267,6 @@ export function ActivityThreadRow({
   // Done rows fade their fill and their content together; the hover actions keep full ink.
   const settledClassName =
     isSettled && "opacity-55 transition-opacity group-hover/activity-row:opacity-85";
-  const reply = replyPreview ? (
-    <p
-      className={cn(
-        "line-clamp-2 text-ui-xs leading-snug wrap-break-word",
-        emphasis.replySeen
-          ? "text-[var(--color-text-foreground-tertiary)]"
-          : "text-muted-foreground",
-      )}
-    >
-      {replyPreview}
-    </p>
-  ) : null;
-  const snoozeCountdown =
-    thread.snoozedUntil != null ? (
-      <span className="flex min-w-0 items-center gap-1 text-ui-xs text-[var(--color-text-foreground-tertiary)]">
-        <span className="truncate">
-          <SnoozeCountdown snoozedUntil={thread.snoozedUntil} />
-        </span>
-      </span>
-    ) : null;
-  // The project line, as it always was: the project, then the worktree, the PR and the branch.
-  const branch = resolveThreadDisplayBranch(thread);
   // A worktree is marked beside the title, as on the project list's thread rows.
   const { worktreeBadgeLabel } = resolveThreadEnvironmentPresentation({
     envMode: thread.envMode,
@@ -296,67 +277,30 @@ export function ActivityThreadRow({
     external ? null : pr,
     thread.pullRequests,
   );
-  const footer = (
-    <span data-slot="activity-thread-footer" className="flex min-w-0 items-center gap-1.5">
-      <span className="inline-flex shrink-0">
-        {project?.cwd && !external ? (
-          <ProjectSidebarIcon
-            cwd={project.cwd}
-            expanded={false}
-            appearance={project.appearance}
-            glyphClassName={sidebarGlyphClass(
-              "meta",
-              "text-[var(--color-text-foreground-tertiary)]",
-            )}
-          />
-        ) : (
-          <FolderIcon
-            className={sidebarGlyphClass("meta", "text-[var(--color-text-foreground-tertiary)]")}
-            aria-hidden
-          />
-        )}
-      </span>
-      <span
-        className={cn(
-          "min-w-0 truncate text-ui-xs text-[var(--color-text-foreground-tertiary)]",
-          !childThreads?.summary && "mr-auto",
-        )}
-      >
-        {resolveThreadProjectLabel(project)}
-      </span>
-      {childThreads?.summary ? (
-        <span
-          className={cn(
-            "mr-auto shrink-0 text-ui-xs",
-            childThreads.tone === "waiting"
-              ? "text-warning"
-              : "text-[var(--color-text-foreground-tertiary)]",
-          )}
-        >
-          {childThreads.summary}
-        </span>
-      ) : null}
-      <span className="flex min-w-0 shrink-[100] items-center gap-1.5">
-        {rowPullRequest && otherPullRequests.length > 0 ? (
-          <PrStateCountChip
-            pullRequests={[rowPullRequest, ...otherPullRequests]}
-            className={ACTIVITY_ROW_PULL_REQUEST_CLASS_NAME}
-            onOpen={onOpenPullRequest}
-          />
-        ) : rowPullRequest ? (
-          <PrStateChip
-            pr={rowPullRequest}
-            className={ACTIVITY_ROW_PULL_REQUEST_CLASS_NAME}
-            onOpen={(event) => onOpenPullRequest(event, rowPullRequest)}
-          />
-        ) : null}
-        {branch ? (
-          <span className="flex min-w-0 items-center gap-1 text-ui-xs text-[var(--color-text-foreground-tertiary)]">
-            <GitBranchIcon className={sidebarGlyphClass("meta")} aria-hidden />
-            <span className="max-w-36 truncate">{branch}</span>
-          </span>
-        ) : null}
-      </span>
+  // The meta line's right edge: live state first, then the snooze countdown, then the clock.
+  const metaRight = livenessBadge ? (
+    <span
+      data-liveness-state={livenessBadge.state}
+      className={cn(
+        "min-w-0 truncate",
+        livenessBadge.tone === "muted"
+          ? "text-[var(--color-text-foreground-tertiary)]"
+          : "text-warning",
+        livenessBadge.tone === "waiting" && "font-medium",
+      )}
+    >
+      {livenessBadge.label}
+      {livenessBadge.durationLabel ? ` · ${livenessBadge.durationLabel}` : null}
+    </span>
+  ) : failed ? (
+    <span className="shrink-0 text-destructive">{t("chat:runStatus_failed")}</span>
+  ) : thread.snoozedUntil != null ? (
+    <span className="min-w-0 truncate text-[var(--color-text-foreground-tertiary)]">
+      <SnoozeCountdown snoozedUntil={thread.snoozedUntil} />
+    </span>
+  ) : (
+    <span className="shrink-0 tabular-nums text-[var(--color-text-foreground-tertiary)]">
+      {formatRelativeTime(thread.updatedAt ?? thread.createdAt, nowMs, formatLocale)}
     </span>
   );
 
@@ -384,9 +328,9 @@ export function ActivityThreadRow({
         onDragEnd={external ? undefined : endThreadDrag}
         data-testid={`activity-thread-${thread.id}`}
         className={cn(
-          "absolute inset-0 cursor-pointer rounded-lg select-none",
+          "absolute inset-0 cursor-pointer rounded-xl select-none",
           SIDEBAR_ROW_FOCUS_CLASS_NAME,
-          isActive ? SIDEBAR_ROW_ACTIVE_CLASS_NAME : SIDEBAR_ROW_HOVER_CLASS_NAME,
+          isActive ? ACTIVITY_ROW_ACTIVE_CLASS_NAME : SIDEBAR_ROW_HOVER_CLASS_NAME,
           settledClassName,
           // Snoozed rows carry a tint on top of the clock line so they read apart at a glance.
           thread.snoozedUntil != null && !isActive && "bg-info/6",
@@ -395,146 +339,149 @@ export function ActivityThreadRow({
       />
       <div
         className={cn(
-          "pointer-events-none relative flex min-w-0 flex-col gap-1 px-2.5 py-2 select-none",
+          "pointer-events-none relative flex min-w-0 items-start gap-2 px-2.5 py-2 select-none",
           settledClassName,
         )}
       >
+        {/* The leading slot: unread completion, a running spinner, or a waiting glyph. */}
         <span
-          className={cn(
-            "flex h-5 min-w-0 items-center gap-1.5 transition-[padding] duration-150 ease-out",
-            // Room for the status glyph only when there is one, so a remote row's globe
-            // otherwise sits at the edge.
-            trailingStatus && !threadJumpLabel && "pr-4",
-            // Local and connected remote rows yield the same space to their three actions.
-            (!external || external.entry) &&
-              "group-hover/activity-row:pr-[4.25rem] group-focus-within/activity-row:pr-[4.25rem]",
-          )}
+          data-slot={trailingStatus ? "activity-completion-status" : undefined}
+          className="flex h-5 w-3 shrink-0 items-center justify-center"
         >
-          <ProviderIcon
-            provider={provider}
-            className="size-3 shrink-0"
-            fallback={
-              <span className="size-3 shrink-0 rounded-full border border-dashed border-muted-foreground/40" />
-            }
-          />
-          {/* The row button already announces the title. */}
+          {failed ? (
+            <span
+              role="img"
+              aria-label={t("chat:runStatus_failed")}
+              className="size-[7px] shrink-0 rounded-full bg-destructive"
+            />
+          ) : trailingStatus ? (
+            <SidebarStatusTrailingGlyph status={trailingStatus} />
+          ) : null}
+        </span>
+        <span
+          aria-hidden="true"
+          data-slot="activity-thread-avatar"
+          className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted"
+        >
+          {project?.cwd && !external ? (
+            <ProjectSidebarIcon
+              cwd={project.cwd}
+              expanded={false}
+              appearance={project.appearance}
+              glyphClassName="size-4 text-muted-foreground"
+            />
+          ) : (
+            <FolderIcon className="size-4 text-muted-foreground" aria-hidden />
+          )}
+        </span>
+        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span
-            aria-hidden="true"
-            data-slot="activity-thread-title"
             className={cn(
-              "min-w-0 flex-1 truncate text-ui leading-5",
-              emphasis.titleEmphasized ? "font-medium" : "font-normal",
-              isActive ? "text-foreground" : SIDEBAR_ROW_LABEL_TEXT_CLASS_NAME,
+              "flex h-5 min-w-0 items-center gap-1.5 transition-[padding] duration-150 ease-out",
+              // Local and connected remote rows yield the same space to their three actions.
+              (!external || external.entry) &&
+                "group-hover/activity-row:pr-[4.25rem] group-focus-within/activity-row:pr-[4.25rem]",
             )}
           >
-            {thread.title}
-          </span>
-          {livenessBadge ? (
-            <span
-              data-slot="activity-liveness"
-              data-liveness-state={livenessBadge.state}
-              className={cn(
-                "inline-flex shrink-0 items-center gap-1 text-ui-xs",
-                livenessBadge.tone === "muted"
-                  ? "text-[var(--color-text-foreground-tertiary)]"
-                  : "text-warning",
-                livenessBadge.tone === "waiting" && "font-medium",
-              )}
-            >
-              <span aria-hidden="true">{livenessBadge.glyph}</span>
-              <span>{livenessBadge.label}</span>
-              {livenessBadge.durationLabel ? (
-                <span className="text-[var(--color-text-foreground-tertiary)]">
-                  {livenessBadge.durationLabel}
-                </span>
-              ) : null}
-            </span>
-          ) : null}
-          {external ? (
-            <span
-              data-slot="remote-thread-marker"
-              className={cn(
-                "inline-flex shrink-0",
-                external.entry && sidebarHoverRevealHideClassName("activity-row"),
-              )}
-            >
-              <GlobeIcon
-                className={cn(SIDEBAR_TRAILING_ICON_CLASS, "text-sky-600 dark:text-sky-400")}
-                aria-hidden
-              />
-            </span>
-          ) : null}
-          {worktreeBadgeLabel ? (
-            <WorktreeIcon
-              className={sidebarGlyphClass(
-                "meta",
-                "shrink-0 text-[var(--color-text-foreground-tertiary)]",
-              )}
-              aria-label={worktreeBadgeLabel}
-            />
-          ) : null}
-          {thread.snoozedUntil != null ? (
-            <ClockIcon
-              className={sidebarGlyphClass("meta", "shrink-0 text-info")}
-              aria-label={t("workspace:detail_scheduled")}
-            />
-          ) : null}
-          {hasPendingDraft ? <SidebarDraftGlyph /> : null}
-          {threadJumpLabel ? (
-            <ShortcutKbd
-              shortcutLabel={threadJumpLabel}
-              title={threadJumpLabel}
-              groupClassName={sidebarHoverRevealHideClassName("activity-row")}
-            />
-          ) : null}
-        </span>
-        {childThreads ? (
-          // The fold chip sits over the leading slot, under the provider glyph, and the
-          // family's stem drops from it beside the lines below while unfolded.
-          <span className="flex min-h-[18px] min-w-0 gap-1.5">
-            <span aria-hidden="true" className="w-[18px] shrink-0" />
-            <span className="flex min-w-0 flex-1 flex-col gap-1">
-              {reply}
-              {footer}
-              {snoozeCountdown}
-            </span>
-          </span>
-        ) : (
-          <>
-            {reply}
-            {footer}
-            {snoozeCountdown}
-          </>
-        )}
-      </div>
-      {childThreads ? (
-        <>
-          <SidebarChildThreadsChip
-            count={childThreads.count}
-            collapsed={childThreads.collapsed}
-            tone={childThreads.tone}
-            onToggle={childThreads.onToggle}
-            className="absolute top-[31px] left-[7px]"
-          />
-          {childThreads.collapsed ? null : (
+            {/* The row button already announces the title. */}
             <span
               aria-hidden="true"
-              className={cn(SIDEBAR_CHILD_STEM_CLASS_NAME, "top-[49px] -bottom-px left-4 border-l")}
-            />
-          )}
-        </>
-      ) : null}
-      {trailingStatus ? (
-        <span
-          data-slot="activity-completion-status"
-          className={cn(
-            "pointer-events-none inline-flex size-5 items-center justify-center",
-            ACTIVITY_ROW_TITLE_SLOT_CLASS_NAME,
-            sidebarHoverRevealHideClassName("activity-row"),
-          )}
-        >
-          <SidebarStatusTrailingGlyph status={trailingStatus} />
+              data-slot="activity-thread-title"
+              className={cn(
+                "min-w-0 flex-1 truncate text-ui leading-5 font-medium",
+                isActive ? "text-foreground" : SIDEBAR_ROW_LABEL_TEXT_CLASS_NAME,
+              )}
+            >
+              {thread.title}
+            </span>
+            {external ? (
+              <span
+                data-slot="remote-thread-marker"
+                className={cn(
+                  "inline-flex shrink-0",
+                  external.entry && sidebarHoverRevealHideClassName("activity-row"),
+                )}
+              >
+                <GlobeIcon
+                  className={cn(SIDEBAR_TRAILING_ICON_CLASS, "text-sky-600 dark:text-sky-400")}
+                  aria-hidden
+                />
+              </span>
+            ) : null}
+            {worktreeBadgeLabel ? (
+              <WorktreeIcon
+                className={sidebarGlyphClass(
+                  "meta",
+                  "shrink-0 text-[var(--color-text-foreground-tertiary)]",
+                )}
+                aria-label={worktreeBadgeLabel}
+              />
+            ) : null}
+            {thread.snoozedUntil != null ? (
+              <ClockIcon
+                className={sidebarGlyphClass("meta", "shrink-0 text-info")}
+                aria-label={t("workspace:detail_scheduled")}
+              />
+            ) : null}
+            {hasPendingDraft ? <SidebarDraftGlyph /> : null}
+            {threadJumpLabel ? (
+              <ShortcutKbd
+                shortcutLabel={threadJumpLabel}
+                title={threadJumpLabel}
+                groupClassName={sidebarHoverRevealHideClassName("activity-row")}
+              />
+            ) : null}
+          </span>
+          <span
+            data-slot="activity-thread-footer"
+            className="flex min-w-0 items-center gap-1.5 text-ui-xs leading-4"
+          >
+            <span className="min-w-0 truncate text-[var(--color-text-foreground-tertiary)]">
+              {resolveThreadProjectLabel(project)}
+            </span>
+            {childThreads ? (
+              <SidebarChildThreadsChip
+                count={childThreads.count}
+                collapsed={childThreads.collapsed}
+                tone={childThreads.tone}
+                onToggle={childThreads.onToggle}
+                className="pointer-events-auto h-4 min-w-4 px-0.5"
+              />
+            ) : null}
+            {childThreads?.summary ? (
+              <span
+                className={cn(
+                  "shrink-0 truncate",
+                  childThreads.tone === "waiting"
+                    ? "text-warning"
+                    : "text-[var(--color-text-foreground-tertiary)]",
+                )}
+              >
+                {childThreads.summary}
+              </span>
+            ) : null}
+            {rowPullRequest && otherPullRequests.length > 0 ? (
+              <PrStateCountChip
+                pullRequests={[rowPullRequest, ...otherPullRequests]}
+                className={ACTIVITY_ROW_PULL_REQUEST_CLASS_NAME}
+                onOpen={onOpenPullRequest}
+              />
+            ) : rowPullRequest ? (
+              <PrStateChip
+                pr={rowPullRequest}
+                className={ACTIVITY_ROW_PULL_REQUEST_CLASS_NAME}
+                onOpen={(event) => onOpenPullRequest(event, rowPullRequest)}
+              />
+            ) : null}
+            <span className="ml-auto flex min-w-0 items-center gap-1.5">{metaRight}</span>
+          </span>
         </span>
+      </div>
+      {childThreads && !childThreads.collapsed ? (
+        <span
+          aria-hidden="true"
+          className={cn(SIDEBAR_CHILD_STEM_CLASS_NAME, "top-[49px] -bottom-px left-4 border-l")}
+        />
       ) : null}
       {!external ? (
         <span
@@ -1535,6 +1482,7 @@ export function SidebarActivityView({
         isPinned={pinnedThreadIdSet.has(thread.id)}
         hasPendingDraft={!external && draftThreadIdSet.has(thread.id)}
         threadJumpLabel={threadJumpLabelByThreadId.get(thread.id) ?? null}
+        nowMs={nowMs}
         liveness={external ? null : (livenessByThreadId.get(thread.id) ?? null)}
         livenessNowMs={livenessNowMs}
         pr={
@@ -1570,10 +1518,28 @@ export function SidebarActivityView({
         childThreads={childThreads}
       />
     );
-    if (!childThreads) return row;
+    // A thread stopped on a question answers it right here, Threadbear-style,
+    // without leaving the sidebar for the thread or the Inbox route.
+    const decision =
+      !external && thread.hasPendingUserInput ? (
+        <div className="pb-1.5">
+          <ThreadDecisionCard threadId={thread.id} />
+        </div>
+      ) : null;
+    if (!childThreads) {
+      return decision ? (
+        <div key={thread.id} className="flex flex-col">
+          {row}
+          {decision}
+        </div>
+      ) : (
+        row
+      );
+    }
     return (
       <div key={thread.id} className="flex flex-col">
         {row}
+        {decision}
         {renderChildRows(thread.id)}
       </div>
     );

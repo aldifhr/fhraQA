@@ -433,6 +433,54 @@ describe("makeDispatchCommandNormalizer", () => {
       fs.rmSync(attachmentsDir, { recursive: true, force: true });
     }
   });
+
+  it("downgrades a full-access turn request at the client boundary", async () => {
+    const normalizer = makeDispatchCommandNormalizer<Error>({
+      attachmentsDir: "/tmp/attachments",
+      fileSystem: {} as FileSystem.FileSystem,
+      path: {} as Path.Path,
+      canonicalizeProjectWorkspaceRoot: (workspaceRoot) => Effect.succeed(workspaceRoot),
+    });
+    const base = {
+      type: "thread.turn.start" as const,
+      commandId: CommandId.makeUnsafe("cmd-turn-runtime-mode"),
+      threadId: ThreadId.makeUnsafe("thread-runtime-mode"),
+      message: {
+        messageId: MessageId.makeUnsafe("msg-runtime-mode"),
+        role: "user" as const,
+        text: "hi",
+        attachments: [],
+      },
+      interactionMode: "default" as const,
+      createdAt: "2026-01-01T00:00:00.000Z",
+    };
+
+    const opencode = await Effect.runPromise(
+      normalizer({
+        command: {
+          ...base,
+          runtimeMode: "full-access",
+          modelSelection: { provider: "opencode", model: "x" },
+        },
+      }),
+    );
+    expect(opencode.command.type === "thread.turn.start" && opencode.command.runtimeMode).toBe(
+      "approval-required",
+    );
+
+    const antigravity = await Effect.runPromise(
+      normalizer({
+        command: {
+          ...base,
+          runtimeMode: "full-access",
+          modelSelection: { provider: "antigravity", model: "gemini-3-pro" },
+        },
+      }),
+    );
+    expect(
+      antigravity.command.type === "thread.turn.start" && antigravity.command.runtimeMode,
+    ).toBe("full-access");
+  });
 });
 
 describe("withoutRemoteResumeComputerGrant", () => {

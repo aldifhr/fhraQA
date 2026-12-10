@@ -48,7 +48,6 @@ import {
 import { EnvironmentUsageSection } from "./EnvironmentUsageSection";
 import { EnvironmentLocalServersSection } from "./EnvironmentLocalServersSection";
 import { EnvironmentPullRequestSection } from "./EnvironmentPullRequestSection";
-import { EnvironmentStudioOutputsSection } from "./EnvironmentStudioOutputsSection";
 import { EnvironmentNotesSection } from "./EnvironmentNotesSection";
 import { EnvironmentProjectMemorySection } from "./EnvironmentProjectMemorySection";
 import { EnvironmentBackgroundTasksSection } from "./EnvironmentBackgroundTasksSection";
@@ -477,10 +476,6 @@ export function EnvironmentPanel({
           onOpenUrl={onOpenGithubRepository}
           onClose={onClose}
         />
-      ) : null}
-
-      {isGroupChat && activeThreadId ? (
-        <EnvironmentStudioOutputsSection threadId={activeThreadId} enabled={open} />
       ) : null}
 
       {settings.showEnvironmentEditor ? (

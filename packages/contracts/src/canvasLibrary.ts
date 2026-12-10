@@ -296,6 +296,9 @@ export const CanvasListResult = Schema.Struct({
   folders: Schema.Array(CanvasFolder),
   unavailableIds: Schema.Array(Schema.String),
   total: Schema.Int,
+  /** Every thread bound to a canvas chat, across all works (not just this page), so a
+   *  thread list can mark canvas chats without a request per row. */
+  chatThreadIds: Schema.optional(Schema.Array(ThreadId)),
 });
 export type CanvasListResult = typeof CanvasListResult.Type;
 export const CanvasWorkInput = Schema.Struct({ workId: CanvasId });

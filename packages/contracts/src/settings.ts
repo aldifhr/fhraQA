@@ -16,6 +16,14 @@ export const ThreadTitleMaxWords = Schema.Literals(THREAD_TITLE_MAX_WORDS_OPTION
 export type ThreadTitleMaxWords = typeof ThreadTitleMaxWords.Type;
 export const DEFAULT_THREAD_TITLE_MAX_WORDS: ThreadTitleMaxWords = 6;
 
+/**
+ * Legacy persisted value retained for settings-file compatibility. The product
+ * is FhraQA and always applies the QA permission ceiling.
+ */
+export const AppOperatingMode = Schema.Literals(["fhra", "fhra-qa"]);
+export type AppOperatingMode = typeof AppOperatingMode.Type;
+export const DEFAULT_APP_OPERATING_MODE: AppOperatingMode = "fhra-qa";
+
 export const SourceControlWritingStyle = Schema.Literals(["repository", "conventional", "custom"]);
 export type SourceControlWritingStyle = typeof SourceControlWritingStyle.Type;
 export const MAX_SOURCE_CONTROL_CUSTOM_INSTRUCTIONS_LENGTH = 4096;
@@ -166,6 +174,10 @@ export const ServerSettings = Schema.Struct({
   enableAssistantStreaming: Schema.Boolean.pipe(Schema.withDecodingDefault(() => true)),
   enableProviderUpdateChecks: Schema.Boolean.pipe(Schema.withDecodingDefault(() => true)),
   keepAwakeMode: KeepAwakeMode.pipe(Schema.withDecodingDefault(() => DEFAULT_KEEP_AWAKE_MODE)),
+  // Server-owned workspace mode: policy preset plus permission ceiling.
+  operatingMode: AppOperatingMode.pipe(
+    Schema.withDecodingDefault(() => DEFAULT_APP_OPERATING_MODE),
+  ),
   lowerProviderProcessPriority: Schema.Boolean.pipe(Schema.withDecodingDefault(() => true)),
   defaultThreadEnvMode: ThreadEnvironmentMode.pipe(Schema.withDecodingDefault(() => "local")),
   addProjectBaseDirectory: StringSetting.pipe(Schema.withDecodingDefault(() => "")),
@@ -251,6 +263,7 @@ export const ServerSettingsPatch = Schema.Struct({
   enableAssistantStreaming: Schema.optionalKey(Schema.Boolean),
   enableProviderUpdateChecks: Schema.optionalKey(Schema.Boolean),
   keepAwakeMode: Schema.optionalKey(KeepAwakeMode),
+  operatingMode: Schema.optionalKey(AppOperatingMode),
   lowerProviderProcessPriority: Schema.optionalKey(Schema.Boolean),
   defaultThreadEnvMode: Schema.optionalKey(ThreadEnvironmentMode),
   addProjectBaseDirectory: Schema.optionalKey(StringSetting),

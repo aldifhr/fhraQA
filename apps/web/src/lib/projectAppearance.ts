@@ -1,8 +1,9 @@
 // FILE: projectAppearance.ts
 // Purpose: The local look of a project in the sidebar and rail: a curated Central icon in
-//          one of a few palette colors, or an emoji. Also owns parsing of the persisted form.
+//          one of a few palette colors, an emoji, a gradient with the name initial, or an
+//          uploaded logo image. Also owns parsing of the persisted form.
 // Layer: Web lib (pure)
-// Exports: ProjectAppearance, PROJECT_ICON_OPTIONS, PROJECT_COLORS, and helpers.
+// Exports: ProjectAppearance, PROJECT_ICON_OPTIONS, PROJECT_COLORS, PROJECT_GRADIENTS, and helpers.
 
 export const PROJECT_COLORS = [
   "red",
@@ -39,6 +40,58 @@ export const PROJECT_COLOR_LABEL_KEYS: Record<ProjectColor, string> = {
 export function projectColorValue(color: ProjectColor): string {
   return `var(--project-${color})`;
 }
+
+/**
+ * Soft two-tone gradients offered as project logos. Fixed values (not theme tokens):
+ * the gradient is the project's identity, and white initials read on every stop.
+ */
+export const PROJECT_GRADIENTS = [
+  "rose",
+  "peach",
+  "sunset",
+  "lime",
+  "mint",
+  "sky",
+  "ocean",
+  "violet",
+  "candy",
+  "dusk",
+] as const;
+export type ProjectGradient = (typeof PROJECT_GRADIENTS)[number];
+
+const PROJECT_GRADIENT_VALUES: Record<ProjectGradient, string> = {
+  rose: "linear-gradient(135deg, #f6a8c8 0%, #b08cf0 100%)",
+  peach: "linear-gradient(135deg, #ffd3a5 0%, #ff9d9d 100%)",
+  sunset: "linear-gradient(135deg, #ffb88c 0%, #ff7e9d 100%)",
+  lime: "linear-gradient(135deg, #d8f0a0 0%, #8fd9b0 100%)",
+  mint: "linear-gradient(135deg, #a8f0d8, #7fd0f0)",
+  sky: "linear-gradient(135deg, #a8d8ff 0%, #7da8ff 100%)",
+  ocean: "linear-gradient(135deg, #9fd0f5 0%, #6f9bf0 100%)",
+  violet: "linear-gradient(135deg, #d0b0ff 0%, #8f7df0 100%)",
+  candy: "linear-gradient(135deg, #ffb8e0 0%, #a898f5 100%)",
+  dusk: "linear-gradient(135deg, #c0b0f0 0%, #7f93f5 100%)",
+};
+
+export function projectGradientValue(gradient: ProjectGradient): string {
+  return PROJECT_GRADIENT_VALUES[gradient];
+}
+
+export const PROJECT_GRADIENT_LABEL_KEYS: Record<ProjectGradient, string> = {
+  rose: "workspace:projectGradientRose",
+  peach: "workspace:projectGradientPeach",
+  sunset: "workspace:projectGradientSunset",
+  lime: "workspace:projectGradientLime",
+  mint: "workspace:projectGradientMint",
+  sky: "workspace:projectGradientSky",
+  ocean: "workspace:projectGradientOcean",
+  violet: "workspace:projectGradientViolet",
+  candy: "workspace:projectGradientCandy",
+  dusk: "workspace:projectGradientDusk",
+};
+
+/** Longest data URL kept for an uploaded logo; larger images are downscaled before saving. */
+export const PROJECT_LOGO_MAX_PERSISTED_LENGTH = 300_000;
+const PROJECT_LOGO_DATA_URL_PATTERN = /^data:image\/(?:png|jpe?g|gif|webp);base64,[a-z0-9+/=]+$/i;
 
 export interface ProjectIconOption {
   /** Central icon asset name; also the persisted value. */
@@ -399,7 +452,15 @@ const PROJECT_ICON_NAMES = new Set(PROJECT_ICON_OPTIONS.map((option) => option.n
 
 export type ProjectAppearance =
   | { readonly kind: "icon"; readonly icon: string; readonly color: ProjectColor | null }
-  | { readonly kind: "emoji"; readonly emoji: string };
+  | { readonly kind: "emoji"; readonly emoji: string }
+  | { readonly kind: "gradient"; readonly gradient: ProjectGradient }
+  | { readonly kind: "image"; readonly dataUrl: string };
+
+/** First grapheme of a project label, uppercase, drawn on a gradient logo. */
+export function projectAppearanceInitial(label: string): string {
+  const first = Array.from(label.trim())[0];
+  return first ? first.toUpperCase() : "?";
+}
 
 // Keycaps (1️⃣, #️⃣) carry no pictographic code point, only the combining keycap U+20E3.
 const EMOJI_PATTERN = /\p{Extended_Pictographic}|\p{Regional_Indicator}|\u{20E3}/u;
@@ -439,9 +500,16 @@ export function projectAppearanceEquals(
 /** Stable string identity, for caches keyed by what a glyph looks like. */
 export function projectAppearanceKey(appearance: ProjectAppearance | null): string {
   if (!appearance) return "default";
-  return appearance.kind === "icon"
-    ? `icon:${appearance.icon}:${appearance.color ?? ""}`
-    : `emoji:${appearance.emoji}`;
+  switch (appearance.kind) {
+    case "icon":
+      return `icon:${appearance.icon}:${appearance.color ?? ""}`;
+    case "emoji":
+      return `emoji:${appearance.emoji}`;
+    case "gradient":
+      return `gradient:${appearance.gradient}`;
+    case "image":
+      return `image:${appearance.dataUrl}`;
+  }
 }
 
 /** Validates a persisted appearance; anything unknown or malformed falls back to the default. */
@@ -456,6 +524,19 @@ export function parseProjectAppearance(value: unknown): ProjectAppearance | null
   if (record.kind === "emoji" && typeof record.emoji === "string") {
     const emoji = firstEmoji(record.emoji);
     return emoji === record.emoji ? { kind: "emoji", emoji } : null;
+  }
+  if (record.kind === "gradient") {
+    const gradient = PROJECT_GRADIENTS.find((candidate) => candidate === record.gradient);
+    return gradient ? { kind: "gradient", gradient } : null;
+  }
+  if (record.kind === "image" && typeof record.dataUrl === "string") {
+    const dataUrl = record.dataUrl;
+    if (
+      dataUrl.length > PROJECT_LOGO_MAX_PERSISTED_LENGTH ||
+      !PROJECT_LOGO_DATA_URL_PATTERN.test(dataUrl)
+    )
+      return null;
+    return { kind: "image", dataUrl };
   }
   return null;
 }

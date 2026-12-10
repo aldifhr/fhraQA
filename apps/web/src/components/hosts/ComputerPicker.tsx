@@ -248,6 +248,11 @@ export type WorkspaceSurfacePath =
   | "/plugins"
   | "/notes"
   | "/whiteboards"
+  | "/excalidraw"
+  | "/infinite-canvas"
+  | "/knowledge-graph"
+  | "/diagram-studio"
+  | "/workflow-builder"
   | "/apps"
   | "/app-themes";
 

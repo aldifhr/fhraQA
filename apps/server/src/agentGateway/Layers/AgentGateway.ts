@@ -29,8 +29,8 @@ import {
   INLINE_VISUAL_ACTIVITY_KIND,
   CANVAS_TURN_ACTIVITY_KIND,
   EventId,
+  type ChatAttachment,
   FHRA_GATEWAY_MAX_THREADS_PER_OPERATION,
-  HUB_ROLE_ID_MAX_LENGTH,
   MessageId,
   ProjectId,
   THREAD_GOAL_MAX_CHARS,
@@ -62,7 +62,6 @@ import { OrchestrationEngineService } from "../../orchestration/Services/Orchest
 import { ProjectionSnapshotQuery } from "../../orchestration/Services/ProjectionSnapshotQuery.ts";
 import { AutomationService } from "../../automation/Services/AutomationService.ts";
 import { buildAutomationProposalActivity } from "../../automation/proposalActivity.ts";
-import { ProjectAgentService } from "../../projectAgent/Services/ProjectAgentService.ts";
 import { ProjectionTurnRepository } from "../../persistence/Services/ProjectionTurns.ts";
 import { OrchestrationEventStore } from "../../persistence/Services/OrchestrationEventStore.ts";
 import { OrchestrationEventDeliveryRepository } from "../../persistence/Services/OrchestrationEventDeliveries.ts";
@@ -107,16 +106,10 @@ import {
 import { deliverGatewayCompletions } from "../completionDelivery.ts";
 import { recoverInterruptedAgentGatewayOperations } from "../startupRecovery.ts";
 import { appendThreadCreationRecap, makeCreateThreadsHandler } from "../creationCoordinator.ts";
-import { makeHubWorkGateway } from "../hubWorkGateway";
 import { OrchestrationCommandReceiptRepository } from "../../persistence/Services/OrchestrationCommandReceipts";
 import { QueuedTurnPromotionRepository } from "../../persistence/Services/QueuedTurnPromotions";
-import { HubWorkRepository } from "../../persistence/Services/HubWorkRepository";
-import { ProjectAgentRepository } from "../../persistence/Services/ProjectAgentRepository";
 import type { AgentGatewayCapability } from "../Services/AgentGatewaySessionRegistry.ts";
 import { ManagedAttachmentRepository } from "../../persistence/Services/ManagedAttachments";
-import { resolveHubWorkSource, renderHubWorkPrompt } from "../hubWorkSource";
-import { cloneDelegatedAttachments } from "../delegatedAttachments";
-import { LOCAL_LOOPBACK_ATTACHMENT_PRINCIPAL } from "../../managedAttachmentPrincipal";
 
 import { makeAgentGatewayAutomationTools } from "../automationTools.ts";
 import { makeConnectorTools } from "../connectorTools.ts";
@@ -137,8 +130,6 @@ import { computerApprovalGate } from "../../computer/ComputerApprovalGate.ts";
 import { makeComputerForegroundConsent } from "../computerForegroundConsent.ts";
 import { BrowserAutomationHost } from "../../browserAutomation/Services/BrowserAutomationHost.ts";
 import { makeBrowserAutomationHost } from "../../browserAutomation/Layers/BrowserAutomationHost.ts";
-import { makeProjectAgentTools } from "../projectAgentTools.ts";
-import { isServerGroupsEnabled } from "../../projectAgent/groupsBetaGate.ts";
 import { makeThreadReadTools } from "../threadReadTools.ts";
 import { makeThreadDiagnosticTools } from "../threadDiagnosticTools.ts";
 import { makeAgentGatewayKanbanTools } from "../kanbanTools.ts";
@@ -206,7 +197,6 @@ export const makeAgentGateway = Effect.gen(function* () {
   const orchestrationEngine = yield* OrchestrationEngineService;
   const automationService = yield* AutomationService;
   const mcpConnectors = Option.getOrUndefined(yield* Effect.serviceOption(McpConnectors));
-  const projectAgentService = yield* ProjectAgentService;
   const todoService = yield* TodoService;
   const git = yield* GitCore;
   const gitManager = yield* GitManager;
@@ -363,13 +353,6 @@ export const makeAgentGateway = Effect.gen(function* () {
           ),
         );
       }
-      if (!caller.id) return; // Remote callers have no local coordinator identity.
-      yield* projectAgentService
-        .assertCallerMayDriveManagedThread({
-          callerThreadId: ThreadId.makeUnsafe(caller.id),
-          targetThreadId: ThreadId.makeUnsafe(target.id),
-        })
-        .pipe(Effect.mapError((error) => new ToolInputError(error.message)));
     });
 
   const readTools = makeThreadReadTools({
@@ -406,123 +389,40 @@ export const makeAgentGateway = Effect.gen(function* () {
     serverConfig,
     loadProviderAvailabilities,
     requireThreadShell,
-    authorizeManagedGoalCreation: (input) =>
-      projectAgentService
-        .authorizeManagedGoalCreation(input)
-        .pipe(Effect.mapError((error) => new ToolInputError(error.message))),
-    recordManagedWorkerThreads: (input) =>
-      projectAgentService
-        .recordManagedWorkerThreads(input)
-        .pipe(Effect.mapError((error) => new ToolInputError(error.message))),
-    assertCreateTargetProject: (input) =>
-      projectAgentService
-        .assertCallerMayCreateThreadInProject({
-          callerThreadId: ThreadId.makeUnsafe(input.callerThreadId),
-          targetProjectId: input.targetProjectId,
-        })
-        .pipe(Effect.mapError((error) => new ToolInputError(error.message))),
   });
 
-  const hubRepository = Option.getOrUndefined(yield* Effect.serviceOption(HubWorkRepository));
-  const projectRepository = Option.getOrUndefined(
-    yield* Effect.serviceOption(ProjectAgentRepository),
-  );
-  // A Hub worker's frozen role narrows its gateway capabilities. The record is
-  // read per request so the ceiling follows the frozen task, not a re-lease.
+  // Gateway capabilities the FhraQA workspace keeps: reading, diagnostics, the
+  // browser and planning. Write capabilities (thread/automation/device/computer)
+  // are dropped; shell test execution is provider-native and stays available.
+  const QA_CAPABILITY_CEILING = new Set<AgentGatewayCapability>([
+    "thread:read",
+    "diagnostics:read",
+    "browser:control",
+    "turn:plan",
+  ]);
+
+  // FhraQA always applies this capability ceiling.
   const resolveCallerCapabilityCeiling = (
-    threadId: string,
+    _threadId: string,
   ): Effect.Effect<ReadonlySet<AgentGatewayCapability> | null> =>
-    hubRepository === undefined
-      ? Effect.succeed(null)
-      : hubRepository.findByWorker(ThreadId.makeUnsafe(threadId)).pipe(
-          Effect.map((record) =>
-            record?.roleCapabilities === undefined
-              ? null
-              : new Set<AgentGatewayCapability>(record.roleCapabilities),
-          ),
-          Effect.catch(() => Effect.succeed(null)),
-        );
-  const attachmentRepository = Option.getOrUndefined(
-    yield* Effect.serviceOption(ManagedAttachmentRepository),
-  );
-  const queuedTurnPromotions = Option.getOrUndefined(
-    yield* Effect.serviceOption(QueuedTurnPromotionRepository),
-  );
-  const commandReceipts = Option.getOrUndefined(
-    yield* Effect.serviceOption(OrchestrationCommandReceiptRepository),
-  );
-  const hubMessages = Option.getOrUndefined(
-    yield* Effect.serviceOption(ProjectionThreadMessageRepository),
-  );
-  const hubGateway =
-    hubRepository && projectRepository && attachmentRepository
-      ? makeHubWorkGateway({
-          repository: hubRepository,
-          creationOperations: operationRepository,
-          ...(hubMessages ? { messages: hubMessages } : {}),
-          projectAgentRepository: projectRepository,
-          projectAgentService,
-          snapshotQuery,
-          projectionTurns,
-          git,
-          ...(commandReceipts ? { commandReceipts } : {}),
-          ...(queuedTurnPromotions ? { queuedTurnPromotions } : {}),
-          attachments: attachmentRepository,
-          serverConfig,
-          createThreads: runCreateThreads,
-        })
-      : null;
-  if (hubGateway && isServerGroupsEnabled()) {
-    yield* hubGateway.recover;
-    yield* Effect.forkScoped(
-      Effect.forever(
-        hubGateway.tick.pipe(
-          Effect.catch((error) => Effect.logWarning("hub work scan failed", { error })),
-          Effect.andThen(Effect.sleep(1000)),
-        ),
-      ),
-    );
-  }
-  const createWithHubQueue = (
+    Effect.succeed(QA_CAPABILITY_CEILING);
+  const runCreateThreadsFromTool = (
     input: Parameters<typeof runCreateThreads>[0],
     context: ToolContext,
   ) =>
-    Effect.gen(function* () {
-      const hubResult =
-        hubGateway && !context.remoteCaller ? yield* hubGateway.submit(input, context) : null;
-      if (hubResult) return hubResult;
-      return yield* runCreateThreads(input, {
-        kind: "provider-session",
-        callerThreadId: context.callerThreadId,
-        callerTurnId: context.callerTurnId,
-        assertAuthority: context.assertCallerTurnActive,
-        ...(context.remoteCaller ? { remoteCaller: context.remoteCaller } : {}),
-      });
+    runCreateThreads(input, {
+      kind: "provider-session",
+      callerThreadId: context.callerThreadId,
+      callerTurnId: context.callerTurnId,
+      assertAuthority: context.assertCallerTurnActive,
+      ...(context.remoteCaller ? { remoteCaller: context.remoteCaller } : {}),
     });
   const contextMessageIdsSchema = {
     type: "array",
     maxItems: 16,
     items: { type: "string" },
     description:
-      "IDs of original human messages in this coordinator conversation. Omit only when delegating the current human turn. Fhra forwards their canonical text and attachments.",
-  };
-  const taskKeySchema = {
-    type: "string",
-    maxLength: 128,
-    description:
-      "Stable identity of this task inside the request. In a Hub, pass one short lowercase key per task (letters, digits, '.', '_', ':', '-'). Fhra freezes the key at the first decision, so retrying or restarting with the same key reuses the same worker instead of creating a second one, while a new key adds a new task from the same original message. Ignore this outside Hubs.",
-  };
-  const routingReasonSchema = {
-    type: "string",
-    maxLength: 500,
-    description:
-      "One short sentence explaining to the user why this task is routed to a worker. Recorded with the task card; it grants no permission.",
-  };
-  const roleIdSchema = {
-    type: "string",
-    maxLength: HUB_ROLE_ID_MAX_LENGTH,
-    description:
-      "Role from this Hub's configured roster. The Hub validates and freezes it with the task. Ignore outside Hubs, and omit when no roster is configured.",
+      "IDs of original human messages in this conversation. Omit only when delegating the current human turn. Fhra forwards their canonical text and attachments.",
   };
 
   const createThreads: ToolEntry = {
@@ -531,7 +431,7 @@ export const makeAgentGateway = Effect.gen(function* () {
     definition: {
       name: "fhra_create_threads",
       description:
-        "Create an exact batch of 1–20 standalone Fhra threads. Hub coordinators instead submit durable workItems to the Hub queue: accepted does not mean started, and workerThreadId is available after admission. Give each Hub task a stable taskKey: the Hub freezes that key at the first decision, so a retry after a crash or a restart replays the same worker, while a new key from the same original message adds another task. Worktree threads start on a Fhra-managed temporary branch pinned at baseRef (or the selected checkout's HEAD) and copy local checkout changes plus .worktreeinclude files when the ref is that checkout's HEAD; on the first turn Fhra may rename the branch after the prompt and publish it. Validation/preflight failures create nothing and may be corrected with the same requestId; durable retries replay the exact operation. Each created thread's result includes a ready-to-use link (`thread://<threadId>`); when you mention a thread in a message to the user, write it as a markdown link like [title](thread://<threadId>).",
+        "Create an exact batch of 1–20 standalone Fhra threads. Worktree threads start on a Fhra-managed temporary branch pinned at baseRef (or the selected checkout's HEAD) and copy local checkout changes plus .worktreeinclude files when the ref is that checkout's HEAD; on the first turn Fhra may rename the branch after the prompt and publish it. Validation/preflight failures create nothing and may be corrected with the same requestId; durable retries replay the exact operation. Each created thread's result includes a ready-to-use link (`thread://<threadId>`); when you mention a thread in a message to the user, write it as a markdown link like [title](thread://<threadId>).",
       inputSchema: {
         type: "object",
         properties: {
@@ -558,9 +458,6 @@ export const makeAgentGateway = Effect.gen(function* () {
                     "Passively return the initial run result to this creating thread on its next turn instead of resuming it; goal runs are unsupported.",
                 },
                 contextMessageIds: contextMessageIdsSchema,
-                taskKey: taskKeySchema,
-                routingReason: routingReasonSchema,
-                roleId: roleIdSchema,
                 prompt: { type: "string" },
                 title: { type: "string" },
                 target: {
@@ -577,7 +474,7 @@ export const makeAgentGateway = Effect.gen(function* () {
                   type: "string",
                   enum: ["approval-required", "full-access"],
                   description:
-                    "Omit to inherit the creating Hub coordinator's approval mode, including Approve for me. An explicit mode takes precedence.",
+                    "Omit to inherit the creating thread's approval mode. An explicit mode takes precedence.",
                 },
               },
               required: ["prompt", "target"],
@@ -596,7 +493,7 @@ export const makeAgentGateway = Effect.gen(function* () {
         openWorldHint: true,
       },
     },
-    handler: (args, context) => createWithHubQueue(decodeCreateThreadsInput(args), context),
+    handler: (args, context) => runCreateThreadsFromTool(decodeCreateThreadsInput(args), context),
   };
 
   const createThread: ToolEntry = {
@@ -605,7 +502,7 @@ export const makeAgentGateway = Effect.gen(function* () {
     definition: {
       name: "fhra_create_thread",
       description:
-        "Create exactly one standalone Fhra thread. Hub coordinators receive a durable workItems entry that can remain queued until a worker slot is available; pass a stable taskKey so a retry after a crash or restart reuses the same worker. Worktree threads start on a Fhra-managed temporary branch pinned at baseRef; on the first turn Fhra may rename the branch after the prompt and publish it. For two or more threads use one fhra_create_threads call instead. The result includes a ready-to-use link (`thread://<threadId>`); when you mention the thread in a message to the user, write it as a markdown link like [title](thread://<threadId>).",
+        "Create exactly one standalone Fhra thread. Worktree threads start on a Fhra-managed temporary branch pinned at baseRef; on the first turn Fhra may rename the branch after the prompt and publish it. For two or more threads use one fhra_create_threads call instead. The result includes a ready-to-use link (`thread://<threadId>`); when you mention the thread in a message to the user, write it as a markdown link like [title](thread://<threadId>).",
       inputSchema: {
         type: "object",
         properties: {
@@ -621,9 +518,6 @@ export const makeAgentGateway = Effect.gen(function* () {
               "Passively return the initial run result to this creating thread on its next turn instead of resuming it; goal runs are unsupported.",
           },
           contextMessageIds: contextMessageIdsSchema,
-          taskKey: taskKeySchema,
-          routingReason: routingReasonSchema,
-          roleId: roleIdSchema,
           prompt: { type: "string" },
           title: { type: "string" },
           target: {
@@ -646,7 +540,7 @@ export const makeAgentGateway = Effect.gen(function* () {
             type: "string",
             enum: ["approval-required", "full-access"],
             description:
-              "Omit to inherit the creating Hub coordinator's approval mode, including Approve for me. An explicit mode takes precedence.",
+              "Omit to inherit the creating thread's approval mode. An explicit mode takes precedence.",
           },
         },
         required: ["requestId", "prompt"],
@@ -679,9 +573,6 @@ export const makeAgentGateway = Effect.gen(function* () {
         for (const key of [
           "title",
           "contextMessageIds",
-          "taskKey",
-          "routingReason",
-          "roleId",
           "projectId",
           "environment",
           "baseRef",
@@ -693,7 +584,7 @@ export const makeAgentGateway = Effect.gen(function* () {
           const value = args[key];
           if (value !== undefined) spec[key] = value;
         }
-        return createWithHubQueue(
+        return runCreateThreadsFromTool(
           decodeCreateThreadsInput({
             requestId: readStringArg(args, "requestId", { required: true }),
             ...(args.resumeCreatorOnComplete === undefined
@@ -759,91 +650,20 @@ export const makeAgentGateway = Effect.gen(function* () {
         const caller = context.remoteCaller ?? (yield* requireThreadShell(context.callerThreadId));
         const target = yield* requireThreadShell(threadId);
         yield* assertCallerMayDriveThread(caller, target);
-        const principal =
-          isServerGroupsEnabled() && "id" in caller
-            ? yield* projectAgentService.resolvePrincipalForThread(caller.id)
-            : null;
-        const sourceMessages =
-          principal?.kind === "coordinator" && hubGateway && "id" in caller
-            ? yield* resolveHubWorkSource({
-                snapshotQuery,
-                projectionTurns,
-                callerThreadId: caller.id,
-                callerTurnId: context.callerTurnId,
-                ...(args.contextMessageIds !== undefined
-                  ? {
-                      contextMessageIds: yield* Effect.try({
-                        try: () => {
-                          if (
-                            !Array.isArray(args.contextMessageIds) ||
-                            args.contextMessageIds.some((id) => typeof id !== "string")
-                          )
-                            throw new ToolInputError(
-                              "contextMessageIds must be an array of message IDs.",
-                            );
-                          return args.contextMessageIds as string[];
-                        },
-                        catch: (error) => new ToolInputError(errorText(error)),
-                      }),
-                    }
-                  : {}),
-              })
-            : [];
         // Explicit modes pass through unchanged: the reactor checks live
         // provider state (authoritative, unlike this projection snapshot) and
         // already downgrades steers whose turn is not actually live.
         const dispatchMode: TurnDispatchMode = resolveFollowUpDispatchMode({
           requested: modeArg,
           target,
-          hubFollowUp: sourceMessages.length > 0 && hubGateway != null,
+          hubFollowUp: false,
           selfSend: !context.remoteCaller && target.id === context.callerThreadId,
         });
-        const suffix = sourceMessages.length
-          ? stableGatewayDigest(
-              { sourceMessages, targetThreadId: target.id, message, dispatchMode },
-              40,
-            )
-          : randomUUID();
+        const suffix = randomUUID();
         const messageId = MessageId.makeUnsafe(`agent:${suffix}:message`);
-        if (sourceMessages.length) {
-          const targetDetail = yield* snapshotQuery.getThreadDetailById(target.id);
-          if (
-            Option.isSome(targetDetail) &&
-            targetDetail.value.messages.some((entry) => entry.id === messageId)
-          ) {
-            return mcpToolResultJson({
-              threadId: target.id,
-              dispatched: dispatchMode,
-              replayed: true,
-            });
-          }
-        }
-        const attachments =
-          sourceMessages.length && attachmentRepository
-            ? yield* cloneDelegatedAttachments({
-                sourceMessages,
-                targetThreadId: target.id,
-                targetMessageId: messageId,
-                dispatchKey: suffix,
-                attachmentsDir: serverConfig.attachmentsDir,
-                repository: attachmentRepository,
-                principal: LOCAL_LOOPBACK_ATTACHMENT_PRINCIPAL,
-              })
-            : [];
+        const attachments: ChatAttachment[] = [];
         yield* context.assertCallerTurnActive();
-        yield* assertCallerMayDriveThread(
-          context.remoteCaller ?? (yield* requireThreadShell(context.callerThreadId)),
-          yield* requireThreadShell(threadId),
-        );
         const followupCommandId = CommandId.makeUnsafe(`agent:${suffix}:send`);
-        const admission =
-          sourceMessages.length && hubGateway
-            ? yield* hubGateway.service.admitFollowup({
-                threadId: target.id,
-                commandId: followupCommandId,
-                messageId,
-              })
-            : null;
         const command = {
           type: "thread.turn.start",
           commandId: followupCommandId,
@@ -851,55 +671,18 @@ export const makeAgentGateway = Effect.gen(function* () {
           message: {
             messageId,
             role: "user",
-            text: sourceMessages.length
-              ? renderHubWorkPrompt({ brief: message, sourceMessages })
-              : message,
+            text: message,
             attachments,
           },
           dispatchMode,
           dispatchOrigin: "agent",
           runtimeMode: target.runtimeMode,
           interactionMode: target.interactionMode,
-          // A durable worker admission pins replay time. Source timestamps describe
-          // quoted history, not when this new target turn was requested.
-          createdAt: admission?.admittedAt ?? isoNow(),
+          createdAt: isoNow(),
         } satisfies OrchestrationCommand;
-        yield* orchestrationEngine.dispatch(command).pipe(
-          Effect.catchTag("OrchestrationCommandIdentityCollisionError", (error) =>
-            Effect.gen(function* () {
-              if (admission || !sourceMessages.length || !commandReceipts)
-                return yield* Effect.fail(error);
-              const receipt = yield* commandReceipts.getByCommandId({
-                commandId: followupCommandId,
-              });
-              if (
-                Option.isNone(receipt) ||
-                receipt.value.status !== "accepted" ||
-                receipt.value.aggregateKind !== "thread" ||
-                receipt.value.aggregateId !== target.id
-              ) {
-                return yield* Effect.fail(error);
-              }
-              // An identical send may have committed after our snapshot read. Reuse
-              // its durable time; the engine still validates the full command identity.
-              return yield* orchestrationEngine.dispatch({
-                ...command,
-                createdAt: receipt.value.acceptedAt,
-              });
-            }),
-          ),
-          Effect.tapError(() =>
-            admission && hubGateway
-              ? hubGateway.service.releaseFailedFollowup({
-                  workItemId: admission.id,
-                  commandId: followupCommandId,
-                  admittedAt: admission.admittedAt,
-                  expectedRevision: admission.revision,
-                })
-              : Effect.void,
-          ),
-          Effect.mapError((error) => new ToolInputError(errorText(error))),
-        );
+        yield* orchestrationEngine
+          .dispatch(command)
+          .pipe(Effect.mapError((error) => new ToolInputError(errorText(error))));
         return mcpToolResultJson({ threadId: target.id, dispatched: dispatchMode });
       }).pipe(Effect.catch((error) => Effect.succeed(mcpToolResultError(errorText(error))))),
   };
@@ -1333,10 +1116,6 @@ export const makeAgentGateway = Effect.gen(function* () {
             .pipe(Effect.asVoid),
       })
     : [];
-  const projectAgentTools = makeProjectAgentTools({
-    projectAgent: projectAgentService,
-  });
-
   // One denial activity per (thread, turn, tool): agents typically retry the denied
   // tool several times in a row, and repeated cards would bury the chat — but a
   // second, different tool denied in the same turn is a different fact and earns
@@ -1819,26 +1598,6 @@ export const makeAgentGateway = Effect.gen(function* () {
           // An identical retry reuses the command id with a later timestamp. The
           // first attempt already recorded this visual, so the retry succeeds.
           Effect.catchTag("OrchestrationCommandIdentityCollisionError", () => Effect.void),
-          // A Hub task's card mirrors what its worker publishes, so the
-          // coordinator sees the same options without opening the worker thread.
-          Effect.tap(() =>
-            hubGateway === null
-              ? Effect.void
-              : hubGateway.service
-                  .recordVisual({
-                    callerThreadId: ThreadId.makeUnsafe(threadId),
-                    // Spelled out: the activity payload always carries a format.
-                    visual: { ...payload, format: payload.format ?? "html" },
-                  })
-                  .pipe(
-                    Effect.catch((error) =>
-                      Effect.logWarning("Failed to mirror a Hub worker visual", {
-                        threadId,
-                        error: String(error),
-                      }),
-                    ),
-                  ),
-          ),
         );
     },
   });
@@ -1929,8 +1688,6 @@ export const makeAgentGateway = Effect.gen(function* () {
           })
         : []),
       ...computerBrowserTools,
-      // Offer Hub tools only when the authoritative shared feature policy enables them.
-      ...(isServerGroupsEnabled() ? [...projectAgentTools, ...(hubGateway?.tools ?? [])] : []),
     ];
 
     // The computer family by name, read off the unfiltered catalog above: a
@@ -1955,19 +1712,7 @@ export const makeAgentGateway = Effect.gen(function* () {
               requireThreadShell,
               appendThreadCreationRecap: (input) =>
                 appendThreadCreationRecap(orchestrationEngine, input),
-              assertRemoteWriteAllowed: (callerThreadId) =>
-                Effect.gen(function* () {
-                  const principal = yield* projectAgentService.resolvePrincipalForThread(
-                    ThreadId.makeUnsafe(callerThreadId),
-                  );
-                  if (principal.kind === "coordinator" || principal.kind === "worker")
-                    return yield* Effect.fail(
-                      new GatewayToolError(
-                        "capability_denied",
-                        "Hub coordinators and workers cannot delegate across computers; their ownership is local to the hub.",
-                      ),
-                    );
-                }),
+              assertRemoteWriteAllowed: () => Effect.void,
             })
           : tools,
       onCapabilityDenied: surfaceCapabilityDenial,

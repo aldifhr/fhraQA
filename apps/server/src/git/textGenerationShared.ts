@@ -222,6 +222,11 @@ export function sanitizeThreadRecap(raw: string, previousRecap?: string): string
   return `${clipped}...`;
 }
 
+/** Trims caller-directed one-shot generation output; the caller validates emptiness. */
+export function sanitizeGeneratedText(raw: string): string {
+  return raw.trim();
+}
+
 /**
  * The one place that bounds what a composer prediction reads. The context
  * builder selects exchanges with it and the prompt builder re-applies the

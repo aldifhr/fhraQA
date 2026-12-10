@@ -35,10 +35,6 @@ import {
 import { ManagedAttachmentRepositoryLive } from "./persistence/Layers/ManagedAttachments";
 import { SqlitePersistenceMemory } from "./persistence/Layers/Sqlite";
 import {
-  ProjectAgentRepository,
-  type ProjectAgentRepositoryShape,
-} from "./persistence/Services/ProjectAgentRepository";
-import {
   AUTH_JSON_BODY_MAX_BYTES,
   authEffectRouteLayer,
   binaryUploadEffectRouteLayer,
@@ -134,7 +130,6 @@ async function withAuthEffectServer(
     readonly remoteSessions?: RemoteSessionRegistry;
     readonly providerAdapterRegistry?: ProviderAdapterRegistryShape;
     readonly serverSettingsLayer?: Layer.Layer<ServerSettingsService, unknown>;
-    readonly projectAgentRepository?: ProjectAgentRepositoryShape;
     readonly snapshotQuery?: ProjectionSnapshotQueryShape;
   },
 ): Promise<void> {
@@ -162,13 +157,6 @@ async function withAuthEffectServer(
           Layer.succeed(GitCore, {
             execute: () => Effect.die("git is not used in this test"),
           } as unknown as GitCoreShape),
-          Layer.succeed(
-            ProjectAgentRepository,
-            overrides?.projectAgentRepository ??
-              ({
-                getConfig: () => Effect.die("project agent repository is not used in this test"),
-              } as unknown as ProjectAgentRepositoryShape),
-          ),
           Layer.succeed(
             ProjectionSnapshotQuery,
             overrides?.snapshotQuery ??
@@ -828,9 +816,6 @@ describe("binaryUploadEffectRouteLayer", () => {
         },
         binaryUploadEffectRouteLayer,
         {
-          projectAgentRepository: {
-            getConfig: () => Effect.succeed(Option.none()),
-          } as unknown as ProjectAgentRepositoryShape,
           snapshotQuery: {
             getProjectShellById: (id: ProjectId) =>
               Effect.succeed(id === projectId ? Option.some(shell) : Option.none()),

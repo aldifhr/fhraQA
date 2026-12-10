@@ -67,6 +67,7 @@ import {
   sanitizeCommitSubject,
   sanitizeComposerPrediction,
   sanitizeDiffSummary,
+  sanitizeGeneratedText,
   sanitizeThreadRecap,
   sanitizePrTitle,
   toJsonSchemaObject,
@@ -955,11 +956,22 @@ const makeCodexTextGeneration = Effect.gen(function* () {
     );
   };
 
+  const generateText: TextGenerationShape["generateText"] = (input) =>
+    runCodexJson({
+      operation: "generateText",
+      cwd: input.cwd,
+      prompt: input.prompt,
+      outputSchemaJson: Schema.Struct({ text: Schema.String }),
+      ...(input.codexHomePath ? { codexHomePath: input.codexHomePath } : {}),
+      ...(input.model ? { model: input.model } : {}),
+      ...(input.modelSelection ? { modelSelection: input.modelSelection } : {}),
+      ...(input.providerOptions ? { providerOptions: input.providerOptions } : {}),
+    }).pipe(Effect.map((generated) => ({ text: sanitizeGeneratedText(generated.text) })));
+
   const generateComposerPrediction: TextGenerationShape["generateComposerPrediction"] = (input) => {
     const { prompt, outputSchemaJson } = buildComposerPredictionPrompt({
       conversation: input.conversation,
     });
-
     return runCodexJson({
       operation: "generateComposerPrediction",
       cwd: input.cwd,
@@ -1044,6 +1056,7 @@ const makeCodexTextGeneration = Effect.gen(function* () {
     generateBranchName,
     generateThreadTitle,
     generateThreadRecap,
+    generateText,
     generateComposerPrediction,
     generateProjectDigest,
     generateAutomationIntent,

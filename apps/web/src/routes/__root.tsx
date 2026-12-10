@@ -50,7 +50,6 @@ import { AppSnapCoordinator } from "../components/AppSnapCoordinator";
 import { AppSnapWelcomeDialog } from "../components/AppSnapWelcomeDialog";
 import { BetaWelcomeDialog } from "../components/BetaWelcomeDialog";
 import { useOnboardingStartupGate } from "../onboarding/useOnboarding";
-import { useProjectAgentSummariesStore } from "../components/chat/project/useProjectAgentSummaries";
 import { ProjectImportAnnouncementDialog } from "../projectImport/ProjectImportAnnouncementDialog";
 import { useProjectImportDialogStore } from "../projectImport/projectImportDialogStore";
 import { FeatureTourDialog } from "../components/FeatureTourDialog";
@@ -416,6 +415,7 @@ function RootRouteView() {
           <EventRouter />
           <EditorDirtyRouteGuard />
           <ProviderStatusRefreshCoordinator />
+          <AppWindowTitle />
           <ProviderModelDiscoveryWarmer />
           <GlobalShortcutsDialog />
           <GlobalSettingsDialog />
@@ -502,6 +502,16 @@ function GitProgressToastPreviewDev() {
   const featureFlags = useFeatureFlags();
   const enabled = import.meta.env.DEV && featureFlags["pin-git-progress-toast-preview"];
   useGitProgressToastPreview(enabled);
+  return null;
+}
+
+/**
+ * The application is always branded FhraQA in browser and desktop windows.
+ */
+function AppWindowTitle() {
+  useEffect(() => {
+    document.title = "FhraQA";
+  }, []);
   return null;
 }
 
@@ -1399,20 +1409,6 @@ function EventRouter() {
     strict: false,
     select: (params) => (params.threadId ? ThreadId.makeUnsafe(params.threadId) : null),
   });
-  // A hub's page shows its coordinator conversation under `/hub/:hubId`, so the
-  // hub — not a chat route — owns the visible thread there.
-  const routeHubProjectId = useParams({
-    strict: false,
-    select: (params) => (typeof params.hubId === "string" ? (params.hubId as ProjectId) : null),
-  });
-  const hubCoordinatorThreadIdSelector = useMemo(
-    () => (state: ReturnType<typeof useProjectAgentSummariesStore.getState>) =>
-      routeHubProjectId === null
-        ? null
-        : (state.summariesByProjectId.get(routeHubProjectId)?.coordinatorThreadId ?? null),
-    [routeHubProjectId],
-  );
-  const hubCoordinatorThreadId = useProjectAgentSummariesStore(hubCoordinatorThreadIdSelector);
   const routeSearch = useDiffRouteSearch();
   const activeSplitView = useSplitViewStore(
     useMemo(() => selectSplitView(routeSearch.splitViewId ?? null), [routeSearch.splitViewId]),
@@ -1423,10 +1419,8 @@ function EventRouter() {
         ? resolveSplitViewThreadIds(activeSplitView)
         : routeThreadId
           ? [routeThreadId]
-          : hubCoordinatorThreadId
-            ? [hubCoordinatorThreadId]
-            : [],
-    [activeSplitView, routeThreadId, hubCoordinatorThreadId],
+          : [],
+    [activeSplitView, routeThreadId],
   );
   const visibleThreadIds = hostThreadIds;
   const retainedThreadIds = useRetainedThreadDetailIds();

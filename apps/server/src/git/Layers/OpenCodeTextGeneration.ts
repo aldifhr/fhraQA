@@ -53,6 +53,7 @@ import {
   sanitizeCommitSubject,
   sanitizeComposerPrediction,
   sanitizeDiffSummary,
+  sanitizeGeneratedText,
   sanitizeThreadRecap,
   sanitizePrTitle,
 } from "../textGenerationShared.ts";
@@ -746,6 +747,30 @@ const makeOpenCodeCompatibleTextGeneration = (config: OpenCodeCompatibleTextGene
       };
     });
 
+    const generateText: TextGenerationShape["generateText"] = Effect.fn(
+      `${config.serviceName}.generateText`,
+    )(function* (input) {
+      const modelSelection = resolveOpenCodeCompatibleModelSelection(config, input);
+      if (!modelSelection) {
+        return yield* new TextGenerationError({
+          operation: "generateText",
+          detail: `Invalid ${config.displayName} model selection.`,
+        });
+      }
+
+      const generated = yield* runOpenCodeJson({
+        operation: "generateText",
+        cwd: input.cwd,
+        prompt: input.prompt,
+        outputSchemaJson: Schema.Struct({ text: Schema.String }),
+        rawTextFallback: { key: "text" },
+        modelSelection,
+        ...(input.providerOptions ? { providerOptions: input.providerOptions } : {}),
+      });
+
+      return { text: sanitizeGeneratedText(generated.text) };
+    });
+
     const generateComposerPrediction: TextGenerationShape["generateComposerPrediction"] = Effect.fn(
       `${config.serviceName}.generateComposerPrediction`,
     )(function* (input) {
@@ -854,6 +879,7 @@ const makeOpenCodeCompatibleTextGeneration = (config: OpenCodeCompatibleTextGene
       generateBranchName,
       generateThreadTitle,
       generateThreadRecap,
+      generateText,
       generateComposerPrediction,
       generateProjectDigest,
       generateAutomationIntent,

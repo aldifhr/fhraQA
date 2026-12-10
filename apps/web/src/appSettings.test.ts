@@ -134,6 +134,31 @@ describe("git attribution setting", () => {
   });
 });
 
+describe("legacy operating mode setting", () => {
+  it("defaults to FhraQA and reads older server settings", () => {
+    expect(Schema.decodeSync(AppSettingsSchema)({}).operatingMode).toBe("fhra-qa");
+    expect(DEFAULT_SERVER_SETTINGS_VIEW.operatingMode).toBe("fhra-qa");
+    expect(
+      serverSettingsToAppSettings({ ...DEFAULT_SERVER_SETTINGS_VIEW, operatingMode: "fhra-qa" })
+        .operatingMode,
+    ).toBe("fhra-qa");
+    expect(appSettingsPatchToServerSettingsPatch({ operatingMode: "fhra-qa" })).toEqual({
+      operatingMode: "fhra-qa",
+    });
+    expect(appSettingsPatchToServerSettingsPatch({ operatingMode: "fhra" })).toEqual({
+      operatingMode: "fhra",
+    });
+  });
+
+  it("carries the mode through the first-run migration patch", () => {
+    const decoded = Schema.decodeSync(AppSettingsSchema)({ operatingMode: "fhra-qa" });
+    expect(buildInitialServerSettingsMigrationPatch(decoded).operatingMode).toBe("fhra-qa");
+    expect(
+      buildInitialServerSettingsMigrationPatch(Schema.decodeSync(AppSettingsSchema)({})),
+    ).not.toHaveProperty("operatingMode");
+  });
+});
+
 describe("project memory model setting", () => {
   it("defaults to inheriting the Git text-generation model", () => {
     expect(Schema.decodeSync(AppSettingsSchema)({}).projectMemoryModelSelection).toBeNull();
@@ -2113,7 +2138,7 @@ describe("AppSettingsSchema", () => {
     });
     const defaults = decode("{}");
     expect(defaults.workspaceSectionOrder).toContain("inbox");
-    expect(defaults.workspaceSectionOrder).toContain("studio");
+    expect(defaults.workspaceSectionOrder).not.toContain("studio");
     expect(defaults.hiddenWorkspaceSurfaces).toEqual([]);
   });
 

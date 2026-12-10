@@ -1,25 +1,17 @@
 // FILE: appRail.logic.ts
 // Purpose: Pure rules for the rail layout's tab strip: item ids, route item order, and
-//          which item is active for a pathname, plus the Spaces panel's section list.
+//          which item is active for a pathname.
 // Layer: Web shell logic
 // Exports: rail item ids/types, rail item order and visibility, railItemForPathname,
-//          reconcileActiveRailItem, buildRailSpacesSections, withKanbanWorkspaceRow
+//          reconcileActiveRailItem, withKanbanWorkspaceRow
 
-import type { ProjectId, SpaceId } from "@fhra/contracts";
+import type { ProjectId } from "@fhra/contracts";
 
-import {
-  groupItemsBySpace,
-  orderedSpaceIdsForPicker,
-  spaceDisplayName,
-  spaceKey,
-} from "./lib/spaceGrouping";
-import { normalizeIdOrder, normalizeKnownIds, placeNewIdAfter } from "./lib/orderedIds";
+import { normalizeIdOrder, normalizeKnownIds } from "./lib/orderedIds";
 import type { SidebarNavItemId } from "./sidebarNavOrdering";
-import type { Space } from "./types";
-import { t } from "~/i18n";
 
 /** Rail items that switch the panel content instead of navigating. */
-export const RAIL_PANEL_ITEM_IDS = ["home", "spaces"] as const;
+export const RAIL_PANEL_ITEM_IDS = ["home"] as const;
 export type RailPanelItemId = (typeof RAIL_PANEL_ITEM_IDS)[number];
 /**
  * Rail items that navigate to a route. "New thread" stays in the panel, never the rail;
@@ -30,28 +22,23 @@ export type RailRouteItemId =
   | "notes"
   | "whiteboards"
   | "apps"
-  | "studio"
   | "settings";
 export type RailItemId = RailPanelItemId | RailRouteItemId;
 
 /**
  * Rail items in the saved rail order, with the ones the user hid. Settings stays pinned at the bottom.
- * Hubs ("studio") is shown by default like the rest; see HUBS_RAIL_DEFAULT_MIGRATION_STORAGE_KEY
- * for settings saved while it started hidden.
+ * Inbox and Hubs ("studio") live as rows in the panel's navigation section, not the rail.
  */
 export const RAIL_ORDERABLE_ITEM_IDS = [
   "home",
-  "inbox",
   "canvas",
   "notes",
   "whiteboards",
-  "spaces",
   "kanban",
   "tasks",
   "pullRequests",
   "automations",
   "apps",
-  "studio",
 ] as const;
 export type RailOrderableItemId = (typeof RAIL_ORDERABLE_ITEM_IDS)[number];
 export const DEFAULT_HIDDEN_RAIL_ITEMS: readonly RailOrderableItemId[] = [];
@@ -62,7 +49,7 @@ export function isRailOrderableItemId(value: string): value is RailOrderableItem
   return RAIL_ORDERABLE_ITEM_ID_SET.has(value);
 }
 
-/** Whether an id is one of the rail's own panel items (Home or Spaces). */
+/** Whether an id is the rail's own panel item (Home). */
 export function isRailPanelItemId(value: string): value is RailPanelItemId {
   return (RAIL_PANEL_ITEM_IDS as ReadonlyArray<string>).includes(value);
 }
@@ -82,7 +69,6 @@ export const WORKSPACE_SURFACE_IDS = [
   "pullRequests",
   "automations",
   "apps",
-  "studio",
 ] as const;
 export type WorkspaceSurfaceId = (typeof WORKSPACE_SURFACE_IDS)[number];
 
@@ -108,7 +94,6 @@ export function isWorkspaceSurfaceAvailable(
   id: WorkspaceSurfaceId,
   availability: RailAvailability,
 ): boolean {
-  if (id === "studio") return availability.studioAvailable;
   if (id === "inbox") return availability.inboxAvailable;
   return true;
 }
@@ -216,9 +201,7 @@ export function railItemCanHide(id: RailOrderableItemId): boolean {
 }
 
 export function normalizeRailItemOrder(order: readonly string[]): RailOrderableItemId[] {
-  const normalized = normalizeIdOrder(order, RAIL_ORDERABLE_ITEM_IDS, isRailOrderableItemId);
-  // Inbox shipped after users saved an order: it joins next to Home, as by default.
-  return placeNewIdAfter(normalized, order, "inbox", "home");
+  return normalizeIdOrder(order, RAIL_ORDERABLE_ITEM_IDS, isRailOrderableItemId);
 }
 
 export function normalizeHiddenRailItems(hidden: readonly string[]): RailOrderableItemId[] {
@@ -226,16 +209,15 @@ export function normalizeHiddenRailItems(hidden: readonly string[]): RailOrderab
 }
 
 export interface RailAvailability {
-  /** Studio needs its section enabled in Settings. */
-  readonly studioAvailable: boolean;
   /** Whether this host offers Inbox. */
   readonly inboxAvailable: boolean;
 }
 
-/** Whether an item exists on this host at all: the rail skips the ones it lacks. */
-export function isRailItemAvailable(id: RailOrderableItemId, availability: RailAvailability) {
-  if (id === "studio") return availability.studioAvailable;
-  // Canvas ships in Stable and Beta; without Fhra Pro it stays listed, marked "Pro".
+/**
+ * Whether an item exists on this host at all: the rail and the panel's navigation rows
+ * skip the ones it lacks.
+ */
+export function isRailItemAvailable(id: RailItemId, availability: RailAvailability) {
   if (id === "inbox") return availability.inboxAvailable;
   return true;
 }
@@ -256,17 +238,14 @@ export function buildRailItemOrder(
   );
 }
 
-/** A Space or a single project the user added to the rail from its "…" menu. */
-export type RailShortcut =
-  | { readonly kind: "space"; readonly key: string; readonly spaceId: SpaceId | null }
-  | { readonly kind: "project"; readonly key: string; readonly projectId: ProjectId };
+/** A single project the user added to the rail from its "…" menu. */
+export type RailShortcut = {
+  readonly kind: "project";
+  readonly key: string;
+  readonly projectId: ProjectId;
+};
 
-const SPACE_SHORTCUT_PREFIX = "space:";
 const PROJECT_SHORTCUT_PREFIX = "project:";
-
-export function railSpaceShortcutKey(spaceId: SpaceId | null): string {
-  return `${SPACE_SHORTCUT_PREFIX}${spaceKey(spaceId)}`;
-}
 
 export function railProjectShortcutKey(projectId: ProjectId): string {
   return `${PROJECT_SHORTCUT_PREFIX}${projectId}`;
@@ -274,11 +253,10 @@ export function railProjectShortcutKey(projectId: ProjectId): string {
 
 /**
  * The persisted shortcut keys that still point at something, in their saved order: unknown,
- * deleted, and duplicate entries drop out. Every shortcut now points at a stored Space.
+ * deleted, and duplicate entries drop out.
  */
 export function resolveRailShortcuts(input: {
   keys: readonly string[];
-  spaceIds: ReadonlySet<SpaceId>;
   projectIds: ReadonlySet<ProjectId>;
 }): RailShortcut[] {
   const seen = new Set<string>();
@@ -286,12 +264,7 @@ export function resolveRailShortcuts(input: {
   for (const key of input.keys) {
     if (seen.has(key)) continue;
     seen.add(key);
-    if (key.startsWith(SPACE_SHORTCUT_PREFIX)) {
-      const id = key.slice(SPACE_SHORTCUT_PREFIX.length);
-      if (input.spaceIds.has(id as SpaceId)) {
-        shortcuts.push({ kind: "space", key, spaceId: id as SpaceId });
-      }
-    } else if (key.startsWith(PROJECT_SHORTCUT_PREFIX)) {
+    if (key.startsWith(PROJECT_SHORTCUT_PREFIX)) {
       const id = key.slice(PROJECT_SHORTCUT_PREFIX.length) as ProjectId;
       if (input.projectIds.has(id)) shortcuts.push({ kind: "project", key, projectId: id });
     }
@@ -305,37 +278,8 @@ export function toggleRailShortcutKey(keys: readonly string[], key: string): str
 }
 
 /**
- * The shortcut that stands for what the panel shows, so exactly one rail item is active:
- * a pinned Space while Home shows that Space, a pinned project while Spaces shows its threads.
- */
-export function resolveActiveRailShortcutKey(input: {
-  activeItem: RailItemId;
-  activeSpaceId: SpaceId | null;
-  spacesProjectId: ProjectId | null;
-  shortcuts: readonly RailShortcut[];
-}): string | null {
-  for (const shortcut of input.shortcuts) {
-    if (
-      shortcut.kind === "space" &&
-      input.activeItem === "home" &&
-      shortcut.spaceId === input.activeSpaceId
-    ) {
-      return shortcut.key;
-    }
-    if (
-      shortcut.kind === "project" &&
-      input.activeItem === "spaces" &&
-      shortcut.projectId === input.spacesProjectId
-    ) {
-      return shortcut.key;
-    }
-  }
-  return null;
-}
-
-/**
  * Whether the panel column shows next to the rail for the active item. Every section either
- * owns a panel (Home/Spaces: projects and threads; Automations, Studio, Settings: their own
+ * owns a panel (Home: projects and threads; Automations, Studio, Settings: their own
  * lists) or takes the full width: Kanban, Tasks, Pull requests, and Inbox each own
  * their page layout.
  */
@@ -380,89 +324,19 @@ export function railItemForPathname(pathname: string): RailRouteItemId | null {
   if (matchesRoute(pathname, "/tasks")) return "tasks";
   if (matchesRoute(pathname, "/pull-requests")) return "pullRequests";
   if (matchesRoute(pathname, "/automations")) return "automations";
-  // The rail item keeps its stored id "studio"; Hubs live at /hubs (the list) and at
-  // /hub/<hub-id> (one hub), with legacy redirects.
-  if (
-    matchesRoute(pathname, "/hubs") ||
-    matchesRoute(pathname, "/hub") ||
-    matchesRoute(pathname, "/groups") ||
-    matchesRoute(pathname, "/studio")
-  )
-    return "studio";
   if (matchesRoute(pathname, "/settings")) return "settings";
   return null;
 }
 
 /**
  * Re-syncs the active item after navigation: a route item wins when the pathname is its
- * route (shortcut, deep link, command palette); a Studio thread lives at a plain thread
- * path, so the sidebar's Studio detection counts as the Studio route; anywhere else the
- * current panel item is active, so exactly one rail item is active at a time.
+ * route (shortcut, deep link, command palette); anywhere else the current panel item is
+ * active, so exactly one rail item is active at a time.
  */
 export function reconcileActiveRailItem(input: {
   current: RailItemId;
   pathname: string;
-  onStudioSurface: boolean;
   panelView: RailPanelItemId;
 }): RailItemId {
-  return (
-    railItemForPathname(input.pathname) ?? (input.onStudioSurface ? "studio" : input.panelView)
-  );
-}
-
-export interface RailSpacesSection<T> {
-  readonly key: string;
-  readonly spaceId: SpaceId | null;
-  readonly name: string;
-  readonly items: ReadonlyArray<T>;
-}
-
-/**
- * Spaces panel sections in the shared picker order (active space, the rest, then spaces the
- * snapshot has not caught up with). Empty spaces stay listed so they can show their empty
- * state. Items without a Space yet land in a trailing "No space" section.
- */
-export function buildRailSpacesSections<T>(
-  input: {
-    items: ReadonlyArray<T>;
-    spaces: ReadonlyArray<Space>;
-    activeSpaceId: SpaceId | null;
-    spaceIdOf: (item: T) => SpaceId | null;
-  },
-  translate: typeof t = t,
-): RailSpacesSection<T>[] {
-  const groups = groupItemsBySpace(input, translate);
-  const groupByKey = new Map(groups.map((group) => [group.key, group]));
-  const orderedKeys = new Set<string>();
-  const sections: RailSpacesSection<T>[] = [];
-  for (const spaceId of orderedSpaceIdsForPicker(input.spaces, input.activeSpaceId)) {
-    const key = spaceKey(spaceId);
-    orderedKeys.add(key);
-    const group = groupByKey.get(key);
-    sections.push({
-      key,
-      spaceId,
-      name: group?.name ?? spaceDisplayName(spaceId, input.spaces, translate),
-      items: group?.items ?? [],
-    });
-  }
-  for (const group of groups) {
-    if (!orderedKeys.has(group.key)) {
-      sections.push({
-        key: group.key,
-        spaceId: group.spaceId,
-        name: group.name,
-        items: group.items,
-      });
-    }
-  }
-  if (sections.length === 0) {
-    sections.push({
-      key: spaceKey(null),
-      spaceId: null,
-      name: spaceDisplayName(null, input.spaces, translate),
-      items: [],
-    });
-  }
-  return sections;
+  return railItemForPathname(input.pathname) ?? input.panelView;
 }

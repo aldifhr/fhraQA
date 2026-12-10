@@ -7,6 +7,7 @@ import type { ReactNode } from "react";
 import { pluralize } from "~/i18n/pluralize";
 
 import { useThreadHasPendingDraft } from "../composerDraftStore";
+import { hoverRevealHideClassName } from "../rowHoverReveal";
 import { SIDEBAR_ROW_LABEL_TEXT_CLASS_NAME } from "../sidebarRowStyles";
 import type { SidebarThreadSummary } from "../types";
 import { TerminalIcon } from "../lib/icons";
@@ -93,6 +94,8 @@ export function SidebarThreadRowContent({
   pendingStatusColorClass,
   suffix,
   hideLeadingGlyph = false,
+  metaLine,
+  timeLabel,
 }: {
   thread: SidebarThreadSummary;
   terminalEntryPoint: boolean;
@@ -108,6 +111,12 @@ export function SidebarThreadRowContent({
    * chip never covers the title.
    */
   hideLeadingGlyph?: boolean;
+  /**
+   * Turns the row into a two-line row: this secondary line sits under the title
+   * (project · computer), with the optional relative time at its end.
+   */
+  metaLine?: ReactNode;
+  timeLabel?: string | null;
 }) {
   const hasPendingDraft = useThreadHasPendingDraft(thread.id);
 
@@ -129,28 +138,74 @@ export function SidebarThreadRowContent({
     </span>
   );
 
+  const leadingSlot = hideLeadingGlyph ? (
+    <span aria-hidden="true" className="invisible flex shrink-0 items-center">
+      {leadingGlyph ?? <span className="size-3" />}
+    </span>
+  ) : (
+    leadingGlyph
+  );
+
+  const title = (
+    <span
+      className={cn(
+        // The title starts at the row's leading slot and takes the width before the meta
+        // cluster. Pinned rows size it from its text so the suffix yields width first.
+        "min-w-0 truncate-fade text-left text-ui leading-5",
+        variant === "pinned" ? "flex-auto" : "flex-1",
+        isActive ? "text-foreground" : SIDEBAR_ROW_LABEL_TEXT_CLASS_NAME,
+      )}
+      data-testid={variant === "pinned" ? `thread-title-${thread.id}` : undefined}
+    >
+      {thread.title}
+    </span>
+  );
+
+  if (metaLine !== undefined) {
+    return (
+      <>
+        {/* The row is two lines tall, so the leading glyph centres on the title line
+            instead of drifting between the title and the meta line. */}
+        <span className="mt-px flex h-5 shrink-0 items-center self-start">{leadingSlot}</span>
+        <div className="flex min-w-0 flex-1 flex-col justify-center gap-0.5 text-left">
+          <div className="flex min-w-0 items-center gap-1.5">
+            {title}
+            {hasPendingDraft ? <SidebarDraftGlyph /> : null}
+            {pendingStatusColorClass ? (
+              <span
+                aria-label={t("workspace:pendingApproval")}
+                className={cn("shrink-0 text-ui-xs font-medium", pendingStatusColorClass)}
+              >
+                {t("workspace:pending")}
+              </span>
+            ) : null}
+          </div>
+          <div className="flex min-w-0 items-center gap-1.5 text-ui-meta leading-4 text-[var(--color-text-foreground-tertiary)]">
+            <span className="min-w-0 truncate">{metaLine}</span>
+            {timeLabel ? (
+              // The hover action strip takes this corner, so the time yields to it
+              // instead of sitting underneath the icons.
+              <span
+                className={cn(
+                  "ml-auto shrink-0 tabular-nums",
+                  hoverRevealHideClassName("thread-row"),
+                )}
+              >
+                {timeLabel}
+              </span>
+            ) : null}
+          </div>
+        </div>
+        {suffix}
+      </>
+    );
+  }
+
   return (
     <>
-      {hideLeadingGlyph ? (
-        <span aria-hidden="true" className="invisible flex shrink-0 items-center">
-          {leadingGlyph ?? <span className="size-3" />}
-        </span>
-      ) : (
-        leadingGlyph
-      )}
+      {leadingSlot}
       <div className="flex min-w-0 flex-1 items-center gap-1.5 text-left">
-        <span
-          className={cn(
-            // The title starts at the row's leading slot and takes the width before the meta
-            // cluster. Pinned rows size it from its text so the suffix yields width first.
-            "min-w-0 truncate-fade text-left text-ui leading-5",
-            variant === "pinned" ? "flex-auto" : "flex-1",
-            isActive ? "text-foreground" : SIDEBAR_ROW_LABEL_TEXT_CLASS_NAME,
-          )}
-          data-testid={variant === "pinned" ? `thread-title-${thread.id}` : undefined}
-        >
-          {thread.title}
-        </span>
+        {title}
         {hasPendingDraft ? <SidebarDraftGlyph /> : null}
         {pendingStatusColorClass ? (
           <span

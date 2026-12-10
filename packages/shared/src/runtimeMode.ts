@@ -72,3 +72,20 @@ export function normalizeRuntimeModeForProvider(
     ? "approval-required"
     : runtimeMode;
 }
+
+/**
+ * FhraQA never grants full access to a provider that can run with approvals.
+ *
+ * Applied at turn start and again at provider start/resume so a persisted
+ * `full-access` row from before the QA policy cannot silently escalate an old
+ * thread. Antigravity is the one provider whose only supported mode is full
+ * access, so it is left unchanged.
+ */
+export function enforceQaRuntimeMode(
+  runtimeMode: RuntimeMode,
+  provider: ProviderKind | undefined,
+): RuntimeMode {
+  return runtimeMode === "full-access" && provider !== "antigravity"
+    ? "approval-required"
+    : runtimeMode;
+}

@@ -2,14 +2,7 @@
 // Purpose: Shared sidebar sorting and status helpers used by the thread list UI.
 // Exports: Sidebar row state derivation, add-project error helpers, sort utilities, and visibility helpers.
 
-import {
-  MAX_PINNED_PROJECTS,
-  type ProjectAgentSummary,
-  type ProjectId,
-  type SpaceId,
-  type ThreadId,
-} from "@fhra/contracts";
-import { isGroupThreadRoute } from "./SidebarGroupsSurface.logic";
+import { MAX_PINNED_PROJECTS, type ProjectId, type SpaceId, type ThreadId } from "@fhra/contracts";
 import { t } from "~/i18n";
 import { collectSubagentDescendants } from "@fhra/shared/threadHierarchy";
 import { resolveThreadEnvironmentMode } from "@fhra/shared/threadEnvironment";
@@ -33,7 +26,6 @@ import {
   SIDEBAR_THREAD_ROW_BASE_CLASS_NAME,
 } from "../sidebarRowStyles";
 import { isDuplicateProjectCreateError } from "../lib/projectCreateRecovery";
-import { isThreadReachableFromSpace } from "../lib/spaceNavigation";
 import type { ServerWorkspacePaths } from "../lib/serverWorkspacePaths";
 import {
   canSessionAnswerPendingRequests,
@@ -53,25 +45,11 @@ export const THREAD_SELECTION_SAFE_SELECTOR = "[data-thread-item], [data-thread-
 export const SIDEBAR_THREAD_PREWARM_LIMIT = 10;
 export const DEBUG_FEATURE_FLAGS_MENU_STORAGE_KEY = "fhra:show-debug-feature-flags-menu";
 export type SidebarNewThreadEnvMode = "local" | "worktree";
-export type SidebarView = "threads" | "groups";
-
-// Values persisted before the Groups rename still say "studio"; fold them into the
-// Groups view instead of dropping the user on an unknown surface.
-export function normalizeSidebarView(value: unknown): SidebarView {
-  return value === "groups" || value === "studio" ? "groups" : "threads";
-}
 
 export type SidebarActionBadge = {
   readonly text: string;
   readonly accessibleLabel: string;
 };
-
-export function isProjectsSidebarSurface(input: {
-  readonly isOnSettings: boolean;
-  readonly isOnGroups: boolean;
-}): boolean {
-  return !input.isOnSettings && !input.isOnGroups;
-}
 
 /** Keep partial review counts visible without presenting them as exact. */
 export function resolvePullRequestReviewBadge(
@@ -780,11 +758,16 @@ export function resolveThreadRowClassName(input: {
   isActive: boolean;
   isSelected: boolean;
   isSnoozeReminder?: boolean;
+  /** Project-nested rows keep the tree indent below the project name. */
+  nested?: boolean;
 }): string {
-  // The in-flow trailing cluster keeps metadata and shortcut hints clear of the title.
-  // `pl-2` replaces the base `pl-8`: `SIDEBAR_THREAD_ROW_PADDING_PX` is where the provider
-  // glyph starts, and the title follows it instead of sitting behind a 32px gutter.
-  const baseClassName = cn(SIDEBAR_THREAD_ROW_BASE_CLASS_NAME, "pl-2");
+  // Top-level chat rows align flush: `pl-2` replaces the base `pl-8`, so the provider
+  // glyph starts at `SIDEBAR_THREAD_ROW_PADDING_PX` and the title follows it instead of
+  // sitting behind a 32px gutter. Rows nested under a project keep the base indent so
+  // the thread list reads as children of the project row, not as its siblings.
+  const baseClassName = input.nested
+    ? SIDEBAR_THREAD_ROW_BASE_CLASS_NAME
+    : cn(SIDEBAR_THREAD_ROW_BASE_CLASS_NAME, "pl-2");
 
   if (input.isSelected && input.isActive) {
     return cn(baseClassName, SIDEBAR_ROW_ACTIVE_CLASS_NAME);
@@ -822,6 +805,45 @@ export function isThreadActivelyWorking(thread: {
     session?.status === "running" &&
     (thread.latestTurn == null || hasLiveLatestTurn(thread.latestTurn, session))
   );
+}
+
+// The Running section's membership rule: live work, or a session still connecting.
+export function isThreadRunningForSidebar(thread: {
+  hasLiveTailWork?: boolean | undefined;
+  session?: Thread["session"] | undefined;
+  latestTurn?: Thread["latestTurn"] | undefined;
+}): boolean {
+  return isThreadActivelyWorking(thread) || thread.session?.status === "connecting";
+}
+
+// Ids that leave their project list while a running thread owns them: every running
+// thread plus its descendants (agent-created children hang off sourceThreadId, others
+// off parentThreadId), so moving a family to Running never leaves orphan nested rows.
+export function collectRunningThreadFamilyIds<
+  T extends {
+    id: Thread["id"];
+    parentThreadId?: Thread["id"] | null;
+    sourceThreadId?: Thread["id"] | null;
+  },
+>(threads: readonly T[], isRunning: (thread: T) => boolean): ReadonlySet<Thread["id"]> {
+  const childrenByParentId = new Map<Thread["id"], Thread["id"][]>();
+  for (const thread of threads) {
+    for (const parentId of [thread.parentThreadId, thread.sourceThreadId]) {
+      if (!parentId || parentId === thread.id) continue;
+      const children = childrenByParentId.get(parentId);
+      if (children) children.push(thread.id);
+      else childrenByParentId.set(parentId, [thread.id]);
+    }
+  }
+  const familyIds = new Set<Thread["id"]>();
+  const queue = threads.filter(isRunning).map((thread) => thread.id);
+  for (let index = 0; index < queue.length; index += 1) {
+    const threadId = queue[index]!;
+    if (familyIds.has(threadId)) continue;
+    familyIds.add(threadId);
+    queue.push(...(childrenByParentId.get(threadId) ?? []));
+  }
+  return familyIds;
 }
 
 export function resolveThreadStatusPill(input: {
@@ -1588,27 +1610,6 @@ export function sortProjectsForSidebar<
   });
 }
 
-export function isHiddenProjectAgentCoordinatorThread(
-  threadId: string,
-  coordinatorThreadIds: ReadonlySet<string>,
-): boolean {
-  return coordinatorThreadIds.has(threadId);
-}
-
-export function excludeHiddenProjectAgentCoordinatorThreads<T extends { readonly id: string }>(
-  threads: readonly T[],
-  coordinatorThreadIds: ReadonlySet<string>,
-): readonly T[] {
-  if (coordinatorThreadIds.size === 0) {
-    // The input array is already the answer — copying it gave every caller a new
-    // reference each render, churning downstream memo deps in dev.
-    return threads;
-  }
-  return threads.filter(
-    (thread) => !isHiddenProjectAgentCoordinatorThread(thread.id, coordinatorThreadIds),
-  );
-}
-
 // Groups thread summaries once so project-specific sidebar derivations can reuse the same slices.
 export function groupSidebarThreadsByProjectId(
   threads: readonly SidebarThreadSummary[],
@@ -1625,109 +1626,6 @@ export function groupSidebarThreadsByProjectId(
   return byProjectId;
 }
 
-export function partitionSidebarThreadsByProjectIds<
-  T extends Pick<SidebarThreadSummary, "id" | "projectId">,
->(
-  threads: readonly T[],
-  groupProjectIds: ReadonlySet<ProjectId>,
-  summariesByProjectId: ReadonlyMap<
-    ProjectId,
-    Pick<ProjectAgentSummary, "memberThreadIds">
-  > = new Map(),
-): {
-  readonly groupThreads: T[];
-  readonly nonGroupThreads: T[];
-} {
-  const groupThreads: T[] = [];
-  const nonGroupThreads: T[] = [];
-  for (const thread of threads) {
-    if (
-      isGroupThreadRoute({
-        threadId: thread.id,
-        projectId: thread.projectId,
-        groupProjectIds,
-        summariesByProjectId,
-      })
-    ) {
-      groupThreads.push(thread);
-    } else {
-      nonGroupThreads.push(thread);
-    }
-  }
-  return { groupThreads, nonGroupThreads };
-}
-
-/**
- * Whether a thread is, or may still turn out to be, a Hub member. Workers carry their
- * linked repo's projectId, so only a hub's member list or a coordinator's provenance tells
- * them from ordinary chats, and those lists arrive with the summaries list, not with the
- * stream rows that precede it. Until then every chat in a workspace with Hubs is a candidate.
- */
-export function mayBelongToGroup(input: {
-  readonly threadId: ThreadId;
-  readonly projectId: ProjectId;
-  readonly creationSource: SidebarThreadSummary["creationSource"];
-  readonly sourceThreadId: SidebarThreadSummary["sourceThreadId"];
-  readonly groupProjectIds: ReadonlySet<ProjectId>;
-  readonly summariesByProjectId: ReadonlyMap<
-    ProjectId,
-    Pick<ProjectAgentSummary, "memberThreadIds">
-  >;
-  readonly coordinatorThreadIds: ReadonlySet<string>;
-  readonly membersLoaded: boolean;
-}): boolean {
-  return (
-    (input.groupProjectIds.size > 0 && !input.membersLoaded) ||
-    // A coordinator's worker shows up before its index row, and a closed Hub never sends
-    // that row here. Its provenance already names the Hub, the rule the server uses too.
-    (input.creationSource === "fhra_mcp" &&
-      !!input.sourceThreadId &&
-      input.coordinatorThreadIds.has(input.sourceThreadId)) ||
-    isGroupThreadRoute({
-      threadId: input.threadId,
-      projectId: input.projectId,
-      groupProjectIds: input.groupProjectIds,
-      summariesByProjectId: input.summariesByProjectId,
-    })
-  );
-}
-
-/**
- * Snoozed chats are listed in the Chats surface's Snoozed section, and Hubs has none, so a
- * Hub thread cannot be snoozed. That includes its workers, and any chat that may still be
- * one: a snoozed worker would leave every list.
- */
-export function canSnoozeSidebarThread(input: {
-  readonly thread: Pick<
-    SidebarThreadSummary,
-    "id" | "projectId" | "creationSource" | "sourceThreadId" | "parentThreadId"
-  >;
-  readonly groupProjectIds: ReadonlySet<ProjectId>;
-  readonly summariesByProjectId: ReadonlyMap<
-    ProjectId,
-    Pick<ProjectAgentSummary, "memberThreadIds">
-  >;
-  readonly coordinatorThreadIds: ReadonlySet<string>;
-  readonly membersLoaded: boolean;
-}): boolean {
-  const { thread } = input;
-  return (
-    !thread.parentThreadId &&
-    !mayBelongToGroup({
-      threadId: thread.id,
-      projectId: thread.projectId,
-      creationSource: thread.creationSource,
-      sourceThreadId: thread.sourceThreadId,
-      groupProjectIds: input.groupProjectIds,
-      summariesByProjectId: input.summariesByProjectId,
-      coordinatorThreadIds: input.coordinatorThreadIds,
-      membersLoaded: input.membersLoaded,
-    }) &&
-    !input.coordinatorThreadIds.has(thread.id)
-  );
-}
-
-/** Classic thread sections share the active Space; container chats remain global. */
 export function filterSidebarThreadsBySpace<
   T extends Pick<SidebarThreadSummary, "projectId">,
 >(input: {
@@ -1736,14 +1634,7 @@ export function filterSidebarThreadsBySpace<
   readonly spaceId: SpaceId | null;
   readonly paths: ServerWorkspacePaths;
 }): T[] {
-  return input.threads.filter((thread) => {
-    const project = input.projectById.get(thread.projectId);
-    // Preserve the sidebar's existing rows while their projects hydrate.
-    return (
-      project === undefined ||
-      isThreadReachableFromSpace({ project, spaceId: input.spaceId, paths: input.paths })
-    );
-  });
+  return [...input.threads];
 }
 
 // A thread's projectId says where it runs; a group's member set says who it

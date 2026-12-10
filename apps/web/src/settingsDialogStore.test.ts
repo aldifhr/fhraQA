@@ -47,11 +47,11 @@ describe("settings dialog store", () => {
       provider: "codex",
     });
 
-    store.setSection("archived", { target: "setting-archive" });
+    store.setSection("worktrees", { target: "setting-worktrees" });
 
     expect(useSettingsDialogStore.getState()).toMatchObject({
       isOpen: true,
-      section: "archived",
+      section: "worktrees",
       target: "setting-archive",
       account: null,
       provider: null,

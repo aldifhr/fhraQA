@@ -1,5 +1,6 @@
 import { openCanvasPane } from "./canvas/canvasPane";
 import { CanvasSelectionCard, useCanvasSelectionCard } from "./canvas/CanvasSelectionChip";
+import { QaSessionInspector } from "./chat/QaSessionInspector";
 import { type LegendListRef } from "@legendapp/list/react";
 import {
   parseComputerInvocation,
@@ -168,7 +169,6 @@ import {
 import { formatShortcutLabel, shortcutLabelForCommand } from "../keybindings";
 import { isHomeChatContainerProject } from "../lib/chatProjects";
 import { resolveDraftFallbackModelSelection } from "../lib/draftFallbackModelSelection";
-import { isGroupContainerProject } from "../lib/groupProjects";
 import { appendComposerPromptText } from "../lib/chatReferences";
 import { createPastedTextDraft } from "../lib/composerPastedText";
 import {
@@ -184,7 +184,6 @@ import {
   deriveLatestContextWindowState,
 } from "../lib/contextWindow";
 import { reconcileDeletedThreadFromClient } from "../lib/deletedThreadClientReconciliation";
-import { resolveGroupCoordinatorDisplayName } from "../lib/groupCoordinatorName";
 import {
   normalizeRuntimeModeForProvider,
   providerModelSupportsAutoRuntimeMode,
@@ -361,7 +360,6 @@ import {
 } from "./chat/ComposerModelPicker";
 import { ProviderInstancePicker } from "./chat/ProviderInstancePicker";
 import { ComposerPendingApprovalPanel } from "./chat/ComposerPendingApprovalPanel";
-import { HubPendingApprovals } from "./chat/group/HubPendingApprovals";
 import { ComposerDelegatedThreadsCapsule } from "./chat/ComposerDelegatedThreadsCapsule";
 import { ComposerRunningAgentsCapsule } from "./chat/ComposerRunningAgentsCapsule";
 import {
@@ -421,30 +419,6 @@ import {
   EnvironmentPanel,
   type EnvironmentPanelProps,
 } from "./chat/environment/EnvironmentPanel";
-import type { GroupSettingsSection } from "./chat/group/groupSettingsDialog.logic";
-import { CoordinatorSuggestions } from "./chat/project/CoordinatorSuggestions";
-import {
-  shouldShowCoordinatorSuggestions,
-  visibleCoordinatorSuggestionChips,
-} from "./chat/project/coordinatorSuggestions.logic";
-import { ProjectPanel } from "./chat/project/ProjectPanel";
-const LibraryPanel = lazy(() =>
-  import("./chat/group/LibraryPanel").then((module) => ({
-    default: module.LibraryPanel,
-  })),
-);
-import { useHubWorkItems } from "./chat/project/useHubWorkItems";
-import { hubWorkItemsBySourceMessage } from "./chat/project/hubWorkItems";
-import { useProjectAgentSummaries } from "./chat/project/useProjectAgentSummaries";
-import { useProjectAgentSummariesStore } from "./chat/project/useProjectAgentSummaries";
-import { GroupPausedBanner } from "./chat/group/GroupPausedBanner";
-import { useProjectInstructionsSource } from "./chat/project/useProjectInstructionsSource";
-import { resolveProjectPanelEnabled } from "./chat/auxiliary/auxiliaryPanel.logic";
-import { useAuxiliarySurface } from "./chat/auxiliary/useAuxiliarySurface";
-import {
-  createGroupNeedsAttentionSelector,
-  type GroupNeedsAttentionGroup,
-} from "./chat/project/groupOverview.logic";
 import { usePinnedMessageActions } from "./chat/environment/usePinnedMessageActions";
 import {
   CHAT_SURFACE_HEADER_DIVIDER_CLASS_NAME,
@@ -1291,10 +1265,7 @@ export default function ChatView({
     activeProjectId ? (state.instructionsByProjectId[activeProjectId] ?? "") : "",
   );
   const setProjectInstructions = useProjectInstructionsStore((state) => state.setInstructions);
-  const serverProjectInstructions = useProjectInstructionsSource(activeProjectId ?? null);
-  const projectInstructions = serverProjectInstructions.serverBacked
-    ? serverProjectInstructions.instructions
-    : localProjectInstructions;
+  const projectInstructions = localProjectInstructions;
   const homeDir = useWorkspacePathsStore((state) => state.homeDir);
   const chatWorkspaceRoot = useWorkspacePathsStore((state) => state.chatWorkspaceRoot);
   const studioWorkspaceRoot = useWorkspacePathsStore((state) => state.studioWorkspaceRoot);
@@ -1304,13 +1275,7 @@ export default function ChatView({
     homeDir,
     chatWorkspaceRoot,
   });
-  const isGroupContainer = isGroupContainerProject(activeProject, {
-    homeDir,
-    chatWorkspaceRoot,
-    studioWorkspaceRoot,
-    groupsWorkspaceRoot,
-  });
-  const isContainerLandingProject = isHomeChatContainer || isGroupContainer;
+  const isContainerLandingProject = isHomeChatContainer;
   const activeProjectDisplayName = isHomeChatContainer
     ? activeProject?.folderName
     : activeProject?.name;
@@ -1331,18 +1296,12 @@ export default function ChatView({
       ),
     [activeThreadId, activeThreadParentId, threadLineageThreads],
   );
-  // Group threads are always local. Their optional "Use a folder" cwd is stored separately
-  // from Git worktree metadata; the server migration repairs the legacy mixed representation.
-  const resolvedThreadEnvMode = isGroupContainer
-    ? "local"
-    : isServerThread
-      ? (activeThread?.envMode ?? null)
-      : (draftThread?.envMode ?? null);
-  const resolvedThreadWorktreePath = isGroupContainer
-    ? null
-    : isServerThread
-      ? (activeThread?.worktreePath ?? null)
-      : (draftThread?.worktreePath ?? null);
+  const resolvedThreadEnvMode = isServerThread
+    ? (activeThread?.envMode ?? null)
+    : (draftThread?.envMode ?? null);
+  const resolvedThreadWorktreePath = isServerThread
+    ? (activeThread?.worktreePath ?? null)
+    : (draftThread?.worktreePath ?? null);
   const resolvedThreadWorkingDirectory = isServerThread
     ? (activeThread?.workingDirectory ?? null)
     : (draftThread?.workingDirectory ?? null);
@@ -1524,10 +1483,6 @@ export default function ChatView({
     markThreadVisited,
   ]);
 
-  const { coordinatorThreadIds, summariesByProjectId, summaryFor } = useProjectAgentSummaries();
-  const isCoordinatorConversation = Boolean(
-    activeThread && coordinatorThreadIds.has(activeThread.id),
-  );
   const {
     lockedProvider,
     boundProvider,
@@ -2060,31 +2015,6 @@ export default function ChatView({
     );
     return derivePromptHistoryFromMessages([...activeMessages, ...pendingOptimisticMessages]);
   }, [activeThread?.messages, optimisticUserMessages]);
-  const activeGroupSummary = isCoordinatorConversation ? summaryFor(activeThread?.projectId) : null;
-  const hubWorkItems = useHubWorkItems(
-    isCoordinatorConversation ? (activeThread?.projectId ?? null) : null,
-  );
-  const hubWorkItemsByMessageId = useMemo(
-    () => hubWorkItemsBySourceMessage(hubWorkItems, activeThread?.id),
-    [hubWorkItems, activeThread?.id],
-  );
-  const hubApprovalThreadIds = useMemo(
-    () =>
-      [
-        ...new Set([
-          ...(activeGroupSummary?.memberThreadIds ?? []),
-          ...hubWorkItems.flatMap((item) => (item.workerThreadId ? [item.workerThreadId] : [])),
-        ]),
-      ].filter((id) => id !== activeThread?.id),
-    [activeGroupSummary?.memberThreadIds, hubWorkItems, activeThread?.id],
-  );
-  // A thread the group coordinator started names the group in its origin label,
-  // so the worker reads as part of that group rather than "another thread".
-  const crossTaskOriginGroupName =
-    crossTaskSourceThreadId && coordinatorThreadIds.has(crossTaskSourceThreadId)
-      ? (composerThreadProjects.find((project) => project.id === crossTaskSourceThread?.projectId)
-          ?.name ?? null)
-      : null;
   // A subagent's own thread says whose subagent it is (the launching agent:
   // the main thread, or for a nested one the subagent that launched it), its
   // role · model · state, and shows the brief as a card from that agent.
@@ -2149,32 +2079,12 @@ export default function ChatView({
   const resolvedCrossTaskOrigin = useMemo(
     () =>
       // The subagent intro already names the launching agent and links to it.
-      subagentThread
-        ? null
-        : crossTaskOrigin && crossTaskOriginGroupName
-          ? { ...crossTaskOrigin, coordinatorGroupName: crossTaskOriginGroupName }
-          : crossTaskOrigin,
-    [crossTaskOrigin, crossTaskOriginGroupName, subagentThread],
+      subagentThread ? null : crossTaskOrigin,
+    [crossTaskOrigin, subagentThread],
   );
-  const [coordinatorSettingsOpen, setCoordinatorSettingsOpen] = useState(false);
-  const [coordinatorSettingsSection, setCoordinatorSettingsSection] = useState<
-    GroupSettingsSection | undefined
-  >(undefined);
-  const coordinatorSuggestionChips = visibleCoordinatorSuggestionChips({
-    hasGoal: activeGroupSummary?.hasGoal,
-    instructionsConfigured: activeGroupSummary?.instructionsConfigured,
-    linkedProjectCount: activeGroupSummary?.linkedProjectIds?.length ?? 0,
-  });
-  const showCoordinatorSuggestions =
-    isGroupContainer &&
-    coordinatorSuggestionChips.length > 0 &&
-    shouldShowCoordinatorSuggestions({
-      isCoordinatorThread: isCoordinatorConversation,
-      messages: activeThread?.messages ?? EMPTY_MESSAGES,
-    });
   const handoffAvailability = resolveThreadHandoffAvailability({
-    isGroupContainer,
-    isCoordinatorThread: isCoordinatorConversation,
+    isGroupContainer: false,
+    isCoordinatorThread: false,
   });
   const handoffDisabled = !(
     activeThread &&
@@ -2226,16 +2136,8 @@ export default function ChatView({
         timelineMessages,
         activeThread?.proposedPlans ?? [],
         agentActivityTimelineState.timelineWorkEntries,
-        // Coordinator check-in turns run in the background and never appear
-        // in this transcript — their outcomes live in the group activity log.
-        { suppressCoordinatorCheckins: isCoordinatorConversation },
       ),
-    [
-      activeThread?.proposedPlans,
-      agentActivityTimelineState.timelineWorkEntries,
-      isCoordinatorConversation,
-      timelineMessages,
-    ],
+    [activeThread?.proposedPlans, agentActivityTimelineState.timelineWorkEntries, timelineMessages],
   );
   const enteringUserMessageIds = useMemo<ReadonlySet<MessageId>>(
     () => new Set(optimisticUserMessages.map((message) => message.id)),
@@ -2506,19 +2408,17 @@ export default function ChatView({
       })
     : null;
   const threadArtifactWorkspaceRoot = resolveThreadArtifactWorkspaceRoot({
-    isGroupContainer,
+    isGroupContainer: false,
     projectCwd: activeProject?.cwd ?? null,
     threadWorkspaceCwd,
   });
   const gitCwd = threadWorkspaceCwd;
-  const gitBranchSourceCwd = isGroupContainer
-    ? threadWorkspaceCwd
-    : activeProject
-      ? resolveThreadBranchSourceCwd({
-          projectCwd: activeProject.cwd,
-          worktreePath: resolvedThreadWorktreePath,
-        })
-      : null;
+  const gitBranchSourceCwd = activeProject
+    ? resolveThreadBranchSourceCwd({
+        projectCwd: activeProject.cwd,
+        worktreePath: resolvedThreadWorktreePath,
+      })
+    : null;
 
   const branchesQuery = useQuery(gitBranchesQueryOptions(gitBranchSourceCwd));
   const gitStatusQuery = useQuery(gitStatusQueryOptions(gitBranchSourceCwd));
@@ -2638,7 +2538,7 @@ export default function ChatView({
     isSettled:
       activeThread?.settledAt != null &&
       settledThreadBranchWarningDismissedThreadId !== activeThread.id,
-    isLocalWorkspace: !isGroupContainer && resolvedThreadWorktreePath === null,
+    isLocalWorkspace: resolvedThreadWorktreePath === null,
     threadBranch: settledThreadBranchAtActivation,
     currentBranch: currentActiveGitBranch,
   });
@@ -2708,18 +2608,6 @@ export default function ChatView({
         : [],
     [connectorsMentionable, connectorsQuery.data],
   );
-  // Only a Hub coordinator routes work to bots; the roster comes from the
-  // summary of the active Hub so bot edits apply without another fetch.
-  const hubBots = isCoordinatorConversation
-    ? (summaryFor(activeThread?.projectId)?.hubRoles ?? [])
-    : [];
-  const hubBotMentionSources = useMemo(
-    () =>
-      hubBots
-        .filter((role) => role.kind === "worker")
-        .map((role) => ({ id: role.id, label: role.label })),
-    [hubBots],
-  );
   const normalComposerMenuItems = useComposerCommandMenuItems({
     composerTrigger: effectiveComposerTrigger,
     provider: selectedProvider,
@@ -2739,7 +2627,6 @@ export default function ChatView({
     canOfferExportCommand,
     providerArtifacts,
     dynamicAgents,
-    hubBots,
     connectors: mentionableConnectors,
   });
   const composerMenuItems = useMemo(() => {
@@ -2874,7 +2761,7 @@ export default function ChatView({
   const voiceProviderStatus = voiceProviderTarget?.status ?? null;
   const refreshProviderStatuses = useRefreshProviderStatusesNow();
   const activeProjectCwd = activeProject?.cwd ?? null;
-  const activeThreadWorktreePath = isGroupContainer ? null : (activeThread?.worktreePath ?? null);
+  const activeThreadWorktreePath = activeThread?.worktreePath ?? null;
   const hasNativeUserMessages = useMemo(
     () =>
       activeThread?.messages.some(
@@ -2888,7 +2775,7 @@ export default function ChatView({
   // not be preserved (the compiler cannot prove `threadWorkspaceCwd` is never mutated), which
   // bailed the whole component out of compilation. The empty case returns a module-level
   // constant so its identity is stable no matter how the value is memoized.
-  const terminalRuntimeProjectCwd = isGroupContainer ? threadWorkspaceCwd : activeProjectCwd;
+  const terminalRuntimeProjectCwd = activeProjectCwd;
   const threadTerminalRuntimeEnv = terminalRuntimeProjectCwd
     ? projectScriptRuntimeEnv({
         project: {
@@ -2898,14 +2785,10 @@ export default function ChatView({
       })
     : EMPTY_TERMINAL_RUNTIME_ENV;
   const isGitRepo = resolveGitRepoUiState({
-    isGroupContainer,
+    isGroupContainer: false,
     queriedIsRepo: branchesQuery.data?.isRepo,
   });
-  // Groups never offers "Initialize Git": its reference folder is ordinary cwd context,
-  // so Git actions appear only when that selected folder is already a repository.
-  const showGitActions = isGroupContainer
-    ? Boolean(resolvedThreadWorkingDirectory) && isGitRepo
-    : !isContainerLandingProject || Boolean(resolvedThreadWorktreePath);
+  const showGitActions = !isContainerLandingProject || Boolean(resolvedThreadWorktreePath);
   const repoDiffTotals = useRepoDiffTotals({
     gitCwd: threadWorkspaceCwd,
     isGitRepo,
@@ -3480,50 +3363,11 @@ export default function ChatView({
     environmentEnabled,
     environmentPanelOpen,
   });
-  const projectPanelEnabled = resolveProjectPanelEnabled({
-    environmentEnabled,
-    isGroupContainer,
-  });
-  // Group chats default to the Groups panel — a newly created group's
-  // coordinator chat opens with Focus/sections visible. An explicit toggle wins
-  // while its project stays active; closing the panel persists per group so the
-  // default never overrides a deliberate close.
-  const { auxiliarySurface, chooseAuxiliarySurface, setGroupPanelClosed } = useAuxiliarySurface({
-    projectId: activeProjectId,
-    projectPanelEnabled,
-    environmentPanelVisible,
-  });
   const setEnvironmentFromAuxiliary = useCallback(
     (open: boolean) => {
-      chooseAuxiliarySurface(open ? "environment" : null);
       setEnvironmentPanelOpenPreference(open);
     },
-    [chooseAuxiliarySurface, setEnvironmentPanelOpenPreference],
-  );
-  const setProjectFromAuxiliary = useCallback(
-    (open: boolean) => {
-      chooseAuxiliarySurface(open ? "project" : null);
-      // The close is remembered per group (separate store) — never written into
-      // the env-panel preference, so a dismissed Groups panel stays closed on
-      // later visits without changing the Environment default.
-      setGroupPanelClosed(!open);
-      // Another surface claims the dock, but the user's persisted env-panel
-      // preference stays untouched — environmentPanelVisibleEffective already
-      // hides Environment while a sibling panel is open.
-      if (open) {
-        closeEnvironmentPanelAfterAction();
-      }
-    },
-    [chooseAuxiliarySurface, setGroupPanelClosed, closeEnvironmentPanelAfterAction],
-  );
-  const setLibraryFromAuxiliary = useCallback(
-    (open: boolean) => {
-      chooseAuxiliarySurface(open ? "library" : null);
-      if (open) {
-        closeEnvironmentPanelAfterAction();
-      }
-    },
-    [chooseAuxiliarySurface, closeEnvironmentPanelAfterAction],
+    [setEnvironmentPanelOpenPreference],
   );
   const githubRepositoryQuery = useQuery(
     gitGithubRepositoryQueryOptions(gitBranchSourceCwd, environmentPanelVisible),
@@ -3583,7 +3427,7 @@ export default function ChatView({
     activeThread,
     activeProject,
     gitCwd,
-    isGroupContainer,
+    isGroupContainer: false,
     setThreadError,
   });
   const stopActiveThreadSession = useCallback(async () => {
@@ -3998,15 +3842,13 @@ export default function ChatView({
     composerMenuOpen,
   ]);
 
-  const activeWorktreePath = isGroupContainer ? null : activeThread?.worktreePath;
-  const envMode: DraftThreadEnvMode = isGroupContainer
-    ? "local"
-    : isServerThread
-      ? resolveThreadEnvironmentMode({
-          envMode: activeThread?.envMode,
-          worktreePath: activeWorktreePath ?? null,
-        })
-      : (draftThread?.envMode ?? "local");
+  const activeWorktreePath = activeThread?.worktreePath;
+  const envMode: DraftThreadEnvMode = isServerThread
+    ? resolveThreadEnvironmentMode({
+        envMode: activeThread?.envMode,
+        worktreePath: activeWorktreePath ?? null,
+      })
+    : (draftThread?.envMode ?? "local");
   const envState = resolveThreadWorkspaceState({
     envMode: resolvedThreadEnvMode,
     worktreePath: resolvedThreadWorktreePath,
@@ -4855,6 +4697,7 @@ export default function ChatView({
 
   const { onSend: submitComposerTurn } = useChatTurnSubmission({
     threadId,
+    isGroupContainer: false,
     hasLiveTurn,
     canSendWithProviderHandoff,
     prepareProviderHandoffForSend,
@@ -4878,7 +4721,6 @@ export default function ChatView({
     hasNativeUserMessages,
     chatWorkspaceRoot,
     isHomeChatContainer,
-    isGroupContainer,
     resolvedThreadWorktreePath,
     resolvedThreadWorkingDirectory,
     currentActiveGitBranch,
@@ -5355,13 +5197,13 @@ export default function ChatView({
     handleCreateProjectFromPickerPath,
   } = useChatWorkspaceSelection({
     threadId,
+    isGroupContainer: false,
     activeThread,
     activeProject,
     activeRootBranch,
     isServerThread,
     isLocalDraftThread,
     isHomeChatContainer,
-    isGroupContainer,
     hasNativeUserMessages,
     composerEditorRef,
     scheduleComposerFocus,
@@ -5679,22 +5521,6 @@ export default function ChatView({
       }),
     [isEditorRail, navigate],
   );
-  // A hub's conversation lives under the hub's own URL, so opening the coordinator
-  // from the Hubs panel keeps `/hub/<hubId>` instead of a bare chat address.
-  const onOpenHubConversation = useCallback(
-    (nextThreadId: ThreadId) => {
-      if (!isGroupContainer || activeProjectId === null) {
-        onNavigateToThread(nextThreadId);
-        return;
-      }
-      void navigate({
-        to: "/hub/$hubId",
-        params: { hubId: activeProjectId },
-        search: (previous) => ({ ...previous, splitViewId: undefined }),
-      });
-    },
-    [activeProjectId, isGroupContainer, navigate, onNavigateToThread],
-  );
   // What the transcript's subagent cards read from this chat. Stop and
   // background go through the same per-row dispatches the keyboard uses.
   const activeThreadIdForSubagentRuns = activeThread?.id ?? null;
@@ -5857,16 +5683,9 @@ export default function ChatView({
   // Full-width single chat: overlay plus transcript/composer inset. Floating overlay when the
   // column is already narrow — right dock open or a split pane (same as header compact mode).
   // Terminal surfaces always float so opening Environment never resizes the terminal workspace.
-  const projectPanelVisible = projectPanelEnabled && auxiliarySurface === "project";
-  const libraryPanelVisible = projectPanelEnabled && auxiliarySurface === "library";
-  const [hasOpenedLibrary, setHasOpenedLibrary] = useState(false);
-  // Latched during render: once the library has been visible, keep it mounted.
-  if (libraryPanelVisible && !hasOpenedLibrary) setHasOpenedLibrary(true);
-  const environmentPanelVisibleEffective =
-    environmentPanelVisible && auxiliarySurface !== "project" && auxiliarySurface !== "library";
+  const environmentPanelVisibleEffective = environmentPanelVisible;
   const environmentAppliesContentInset =
-    (environmentPanelVisibleEffective || projectPanelVisible || libraryPanelVisible) &&
-    !environmentUsesFloatingOverlay;
+    environmentPanelVisibleEffective && !environmentUsesFloatingOverlay;
   const environmentOverlayVariant = environmentUsesFloatingOverlay ? "floating" : "docked";
   const environmentInsetPx = environmentAppliesContentInset
     ? ENVIRONMENT_DOCKED_CONTENT_INSET_PX
@@ -5903,35 +5722,6 @@ export default function ChatView({
     updateSettings({ dismissedComputerControlEffortHint: true });
     scheduleComposerFocus();
   }, [scheduleComposerFocus, updateSettings]);
-
-  // Only built when the Group panel applies — in every other chat view the
-  // needs-attention selector has no consumer and stays empty. No manual
-  // useMemo: the compiler owns this scope (see chatHotPath.compiler.test.ts).
-  const projectPanelAttentionGroups = new Map<ProjectId, GroupNeedsAttentionGroup>();
-  if (projectPanelEnabled && activeProject) {
-    const summary = summariesByProjectId.get(activeProject.id);
-    projectPanelAttentionGroups.set(activeProject.id, {
-      projectId: activeProject.id,
-      coordinatorThreadId: summary?.coordinatorThreadId ?? null,
-      memberThreadIds: new Set(summary?.memberThreadIds ?? []),
-      needsYouThreadIds: new Set(summary?.needsYouThreadIds ?? []),
-    });
-  }
-  const projectPanelNeedsAttention = useStore(
-    createGroupNeedsAttentionSelector({
-      groups: projectPanelAttentionGroups,
-    }),
-  );
-  // "Use default" in group settings means the app default — the project's default
-  // model first, then the user's default provider, never the active thread's model.
-  const groupPanelDefaultModelSelection = useMemo<ModelSelection>(
-    () =>
-      resolveDraftFallbackModelSelection({
-        projectDefault: activeProject?.defaultModelSelection,
-        newChatDefault,
-      }),
-    [activeProject?.defaultModelSelection, newChatDefault],
-  );
 
   const handlePromptChange = useStableCallback(onPromptChange);
   const handleComposerCommandKey = useStableCallback(onComposerCommandKey);
@@ -6001,14 +5791,7 @@ export default function ChatView({
     settings.showOpenThreadTabs && !isMobileViewport && surfaceMode === "single" && !isEditorRail;
 
   const activeThreadDisplayTitle = resolveActiveThreadTitle({
-    title: isCoordinatorConversation
-      ? resolveGroupCoordinatorDisplayName({
-          coordinatorName: activeGroupSummary?.coordinatorName ?? null,
-          threadTitle: activeThread.title,
-          groupName: activeProjectDisplayName ?? activeProject?.name ?? activeThread.title,
-          remoteName: activeProject?.remoteName ?? null,
-        })
-      : activeThread.title,
+    title: activeThread.title,
     subagentTitle: activeThread.parentThreadId
       ? resolveSubagentPresentationForThread({
           thread: activeThread,
@@ -6143,7 +5926,6 @@ export default function ChatView({
         }
       : {}),
     onComposerFocusRequest: scheduleComposerFocus,
-    ...(isGroupContainer ? { fixedLocalWorkspaceCwd: threadWorkspaceCwd } : {}),
     ...(canCheckoutPullRequestIntoThread
       ? { onCheckoutPullRequestRequest: openPullRequestDialog }
       : {}),
@@ -6169,8 +5951,7 @@ export default function ChatView({
   };
   const showEmptyLandingProjectPicker =
     isCenteredEmptyLanding && isLocalDraftThread && activeProject?.kind === "project";
-  const showContainerChatWorkspacePicker =
-    isEmptyChatLanding && (isHomeChatContainer || isGroupContainer);
+  const showContainerChatWorkspacePicker = isEmptyChatLanding && isHomeChatContainer;
   const emptyLandingProjectChip =
     !showContainerChatWorkspacePicker &&
     !showEmptyLandingProjectPicker &&
@@ -6206,20 +5987,12 @@ export default function ChatView({
           side="top"
           triggerVariant="ghost"
           triggerClassName={COMPOSER_TOOLBAR_CHIP_TRIGGER_CLASS_NAME}
-          showResetToHome={Boolean(
-            isGroupContainer ? resolvedThreadWorkingDirectory : resolvedThreadWorktreePath,
-          )}
-          selectedWorkspaceRoot={
-            isGroupContainer ? resolvedThreadWorkingDirectory : resolvedThreadWorktreePath
-          }
+          showResetToHome={Boolean(resolvedThreadWorktreePath)}
+          selectedWorkspaceRoot={resolvedThreadWorktreePath}
           onSelectWorkspaceRoot={handleSelectWorkspaceRoot}
           onResetToHome={handleResetWorkspaceToHome}
-          {...(!isGroupContainer
-            ? {
-                onSelectProject: handleSelectProjectForEmptyDraft,
-                onCreateProjectFromPath: handleCreateProjectFromPickerPath,
-              }
-            : {})}
+          onSelectProject={handleSelectProjectForEmptyDraft}
+          onCreateProjectFromPath={handleCreateProjectFromPickerPath}
         />
       ) : showEmptyLandingProjectPicker ? (
         <ProjectPicker
@@ -6348,8 +6121,8 @@ export default function ChatView({
             )
           );
         })),
-    isGroupChat: isGroupContainer,
-    groupFolderPath: isGroupContainer ? resolvedThreadWorkingDirectory : null,
+    isGroupChat: false,
+    groupFolderPath: null,
     showGitActions,
     diffOpen: resolvedDiffOpen,
     threadAutomations: threadAutomationItems,
@@ -6362,12 +6135,10 @@ export default function ChatView({
     pinnedMessageTextById,
     notes: threadNotes,
     activeProjectId,
-    projectMemoryEnabled: activeProject?.kind === "project" && !isGroupContainer,
+    projectMemoryEnabled: activeProject?.kind === "project",
     projectInstructions,
     canCopyProjectInstructionsToNotes: !isLocalDraftThread,
-    onProjectInstructionsChange: serverProjectInstructions.serverBacked
-      ? serverProjectInstructions.onChange
-      : setProjectInstructions,
+    onProjectInstructionsChange: setProjectInstructions,
     onCopyProjectInstructionsToNotes: handleCopyProjectInstructionsToNotes,
     onToggleDiff,
     onOpenAutomation: (definition: AutomationDefinition) => onOpenAutomation(definition.id),
@@ -6413,20 +6184,6 @@ export default function ChatView({
         open: environmentPanelVisibleEffective,
         attention: enabledRateLimitStatus !== null,
         onOpenChange: setEnvironmentFromAuxiliary,
-      }
-    : null;
-  const projectHeaderState = projectPanelEnabled
-    ? {
-        open: projectPanelVisible,
-        onOpenChange: setProjectFromAuxiliary,
-        attention:
-          activeProject === undefined ? false : projectPanelNeedsAttention.has(activeProject.id),
-      }
-    : null;
-  const libraryHeaderState = projectPanelEnabled
-    ? {
-        open: libraryPanelVisible,
-        onOpenChange: setLibraryFromAuxiliary,
       }
     : null;
   const showComposerLiveChangesHeader = latestTurnLive && activeTurnLiveDiffState.hasChanges;
@@ -6624,14 +6381,6 @@ export default function ChatView({
                   card floating just above the composer (padding gives the measured gap),
                   instead of a banner fused into the composer surface. An approval takes
                   precedence and suppresses the question card while one is active. */}
-              {isCoordinatorConversation && activeThread ? (
-                <HubPendingApprovals
-                  threadIds={hubApprovalThreadIds}
-                  hubProjectId={activeThread.projectId}
-                  coordinatorThreadId={activeThread.id}
-                  onOpenThread={onNavigateToThread}
-                />
-              ) : null}
               {activePendingApproval ? (
                 <div className="pb-2">
                   <ComposerPendingApprovalPanel
@@ -6909,7 +6658,6 @@ export default function ChatView({
                         : []
                     }
                     mentionReferences={selectedComposerMentions}
-                    hubBots={hubBotMentionSources}
                     onRemoveTerminalContext={removeComposerTerminalContextFromDraft}
                     onChange={handlePromptChange}
                     onCommandKeyDown={handleComposerCommandKey}
@@ -7160,8 +6908,6 @@ export default function ChatView({
           rightDockOpen={rightDockOpen}
           {...(onToggleRightDock ? { onToggleRightDock } : {})}
           environment={isEditorRail ? null : environmentHeaderState}
-          projectPanel={isEditorRail ? null : projectHeaderState}
-          libraryPanel={isEditorRail ? null : libraryHeaderState}
           surfaceMode={surfaceMode}
           editorChatControls={
             isEditorRail && activeProject
@@ -7300,6 +7046,9 @@ export default function ChatView({
                         changes={landingOverviewChanges}
                         onOpenThread={onNavigateToThread}
                         onNewChat={openLandingChat}
+                        qaMode
+                        onOpenInbox={() => void navigate({ to: "/inbox" })}
+                        onOpenAutomations={() => void navigate({ to: "/automations" })}
                       />
                     </div>
                   </div>
@@ -7488,9 +7237,6 @@ export default function ChatView({
                     messageChangeSignal={timelineMessages}
                     turnDiffSummaryByAssistantMessageId={turnDiffSummaryByAssistantMessageId}
                     turnTimingByTurnId={turnTimingByTurnId}
-                    conversationOnly={isCoordinatorConversation}
-                    hubWorkItemsByMessageId={hubWorkItemsByMessageId}
-                    hubBots={hubBotMentionSources}
                     threadError={activeThread?.error ?? null}
                     recoverableTurnId={
                       activeLatestTurnState === "error" ? activeLatestTurnId : null
@@ -7558,44 +7304,6 @@ export default function ChatView({
                     contentInsetBottomPx={composerTranscriptInsetPx}
                     contentInsetBottomClearancePx={composerOverlayBottomClearancePx}
                   />
-                  {/* Suggestions reserve clearance for both sets of controls.
-                      Without them, the paused banner needs its own minimum gap
-                      above the composer floating at `bottom-full`. */}
-                  {isCoordinatorConversation && activeGroupSummary?.pausedAt ? (
-                    <div
-                      className={cn(
-                        CHAT_COLUMN_GUTTER_CLASS_NAME,
-                        showCoordinatorSuggestions ? "pb-2" : "pb-28",
-                      )}
-                    >
-                      <GroupPausedBanner
-                        projectId={activeThread!.projectId}
-                        onResume={async () => {
-                          const api = readNativeApi();
-                          if (!api?.projectAgent || !activeThread) return;
-                          const overview = await api.projectAgent
-                            .resumeGroup({
-                              requestId: crypto.randomUUID(),
-                              projectId: activeThread.projectId,
-                            })
-                            .catch(() => null);
-                          if (overview) {
-                            useProjectAgentSummariesStore.getState().applyOverview(overview);
-                          }
-                        }}
-                      />
-                    </div>
-                  ) : null}
-                  {showCoordinatorSuggestions ? (
-                    <CoordinatorSuggestions
-                      chips={coordinatorSuggestionChips}
-                      composerHeightPx={composerOverlayHeightPx}
-                      onOpenSettings={(section) => {
-                        setCoordinatorSettingsSection(section);
-                        setCoordinatorSettingsOpen(true);
-                      }}
-                    />
-                  ) : null}
                 </div>
 
                 {/* Trailing block below the transcript: the composer floats on top of it
@@ -7679,43 +7387,16 @@ export default function ChatView({
               }
             />
           ) : null}
-          {projectPanelEnabled ? (
-            <ProjectPanel
-              open={projectPanelVisible}
-              variant={environmentOverlayVariant}
-              projectId={activeProjectId}
-              projectName={activeProjectDisplayName ?? activeProject?.name ?? "Project"}
-              workspacePath={activeProject?.cwd ?? ""}
-              // "Use default" must mean the app's default model, not whatever the
-              // active thread happens to run (W14).
-              defaultModelSelection={groupPanelDefaultModelSelection}
-              importedInstructions={projectInstructions}
-              onOpenCoordinator={onOpenHubConversation}
-              onOpenThread={(threadId) => onNavigateToThread(threadId)}
-              onOpenThreadSplit={onOpenThreadSplit}
-              onOpenAutomation={onOpenAutomation}
-              onClose={() => setProjectFromAuxiliary(false)}
-              settingsDialogOpen={coordinatorSettingsOpen}
-              settingsInitialSection={coordinatorSettingsSection}
-              onSettingsDialogOpenChange={(open) => {
-                setCoordinatorSettingsOpen(open);
-                if (!open) setCoordinatorSettingsSection(undefined);
-              }}
-            />
-          ) : null}
-          {/* Load on first open and retain the panel's state and close transition. */}
-          {projectPanelEnabled && (libraryPanelVisible || hasOpenedLibrary) ? (
-            <Suspense fallback={null}>
-              <LibraryPanel
-                open={libraryPanelVisible}
-                variant={environmentOverlayVariant}
-                projectId={activeProjectId}
-                onClose={() => setLibraryFromAuxiliary(false)}
-              />
-            </Suspense>
-          ) : null}
         </div>
         {/* end chat column */}
+
+        <div className="hidden min-h-0 shrink-0 xl:flex">
+          <QaSessionInspector
+            messages={activeThread.messages.map((message) => message.text)}
+            agentCount={runningAgents.count}
+            onOpenBrowser={onToggleBrowser}
+          />
+        </div>
 
         {/* Plan sidebar */}
         {planSidebarOpen ? (

@@ -6,7 +6,7 @@
 // Exports: query keys and options, storeCanvasWork, runCanvasWrite, handleCanvasChanged,
 //          applyCanvasFrameDelta, canvasWritesInFlight, subscribeCanvasWrites
 
-import type { CanvasChangedEvent, CanvasWork } from "@fhra/contracts";
+import type { CanvasChangedEvent, CanvasWork, ThreadId } from "@fhra/contracts";
 import { applyDesignLayerEdits } from "@fhra/shared/designCanvasLayers";
 import { replaceEqualDeep, type QueryClient } from "@tanstack/react-query";
 import { ensureNativeApi } from "~/nativeApi";
@@ -15,6 +15,19 @@ export const canvasQueryKey = ["canvas-library"] as const;
 export const canvasWorkQueryKey = (workId: string) => [...canvasQueryKey, "work", workId] as const;
 export const canvasTurnActivityQueryKey = (threadId: string) =>
   [...canvasQueryKey, "turns", threadId] as const;
+export const canvasChatThreadIdsQueryKey = [...canvasQueryKey, "chat-thread-ids"] as const;
+
+/** Every thread a canvas chat is bound to, fetched once for the sidebar's Canvas badge. */
+export function canvasChatThreadIdsQueryOptions() {
+  return {
+    queryKey: canvasChatThreadIdsQueryKey,
+    queryFn: async (): Promise<readonly ThreadId[]> => {
+      const result = await ensureNativeApi().canvas.list({ limit: 1 });
+      return result.chatThreadIds ?? [];
+    },
+    staleTime: 30_000,
+  };
+}
 
 const isOlder = (a: CanvasWork, b: CanvasWork) => Date.parse(a.updatedAt) < Date.parse(b.updatedAt);
 

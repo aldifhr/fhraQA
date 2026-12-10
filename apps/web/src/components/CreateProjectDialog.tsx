@@ -5,18 +5,15 @@ import { FolderPathInput } from "../lib/hosts/FolderPathInput";
 import { showExecutionFolderPicker } from "../lib/hosts/ExecutionFolderPicker";
 import { readAvailableWorkspaceNavigation } from "../lib/hosts/workspaceSessions";
 import { workspaceRoute } from "../lib/hosts/workspaceFrame";
-import { useRemoteProjectSpacesStore } from "../remoteProjectSpacesStore";
 // FILE: CreateProjectDialog.tsx
 // Purpose: Single entry point for adding a project — typed path, source folders
-//          (drag/drop or native browse; extra folders make a multi-folder project),
-//          and destination Space.
+//          (drag/drop or native browse; extra folders make a multi-folder project).
 // Layer: Web UI dialog
 // Exports: CreateProjectDialog, CreateProjectSubmitValue
 
 import {
   type GitHubProjectProvisionProgressEvent,
   type ProjectId,
-  type SpaceId,
   WS_FILESYSTEM_CREATE_FOLDER_CAPABILITY,
 } from "@fhra/contracts";
 import { parseGitHubRepositoryInput } from "@fhra/shared/githubRepository";
@@ -28,27 +25,26 @@ import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { isElectron } from "../env";
 import { useAdditionalProjectFolders } from "../hooks/useAdditionalProjectFolders";
 import { useWindowFolderDrop } from "../hooks/useWindowFolderDrop";
-import { DEFAULT_SPACE_ICON } from "../lib/spaceGrouping";
-import { createSpace } from "../lib/spaces";
 import { readNativeApi, readNativeApiServerCapability } from "../nativeApi";
 import { randomUUID } from "../lib/utils";
 import { joinProjectPath } from "../lib/projectPaths";
-import type { Space } from "../types";
 import { cn } from "~/lib/utils";
+import type { ProjectAppearance } from "~/lib/projectAppearance";
 
 import { FolderAddIcon, FolderIcon } from "~/lib/icons";
 import {
   CreateGitHubProjectFields,
   PROJECT_DIALOG_FIELD_CONTROL_CLASS_NAME,
 } from "./CreateGitHubProjectFields";
+import { ProjectGradientSwatches, ProjectLogoUploadButton } from "./ProjectAppearancePicker";
 import { ProjectFolderAddRow, ProjectFolderList } from "./ProjectFolderList";
 import { ProjectSourceSegmentedPicker } from "./ProjectSourceSegmentedPicker";
+import { ProjectSidebarIcon } from "./ProjectSidebarIcon";
 import { describeAddProjectError } from "./Sidebar.logic";
-import { SpaceEditorDialog, type SpaceEditorValue } from "./SpaceEditorDialog";
-import { SpaceIcon } from "./SpaceIcon";
 import { Button } from "./ui/button";
 import {
   Dialog,
+  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogPanel,
@@ -58,7 +54,6 @@ import {
 } from "./ui/dialog";
 import { ComposerPickerSelectPopup } from "./chat/ComposerPickerMenuPopup";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "./ui/input-group";
-import { Select, SelectItem, SelectTrigger, SelectValue } from "./ui/select";
 import { CentralIcon } from "~/lib/central-icons";
 import { useTranslation } from "~/i18n";
 import { useSettingsDialogStore } from "../settingsDialogStore";
@@ -70,10 +65,10 @@ interface CreateLocalProjectSubmitValue {
   readonly workspaceRoot: string;
   /** Extra source folders of a multi-folder project; `workspaceRoot` is the primary one. */
   readonly additionalFolders: ReadonlyArray<string>;
-  /** Destination Space; `null` only when the workspace has no Space yet (server picks one). */
-  readonly spaceId: SpaceId | null;
   /** True when the path was typed/edited by hand, so a missing folder may be created. */
   readonly createIfMissing: boolean;
+  /** Local look of the project once it exists (icon and color, or emoji). */
+  readonly appearance: ProjectAppearance | null;
 }
 
 interface CreateGitHubProjectSubmitValue {
@@ -82,7 +77,7 @@ interface CreateGitHubProjectSubmitValue {
   readonly repository: string;
   readonly destinationParent: string;
   readonly directoryName: string;
-  readonly spaceId: SpaceId | null;
+  readonly appearance: ProjectAppearance | null;
 }
 
 export type CreateProjectSubmitValue =
@@ -96,8 +91,6 @@ export interface CreateProjectSubmitOptions {
 export function CreateProjectDialog(props: {
   open: boolean;
   githubProvisioningAvailable: boolean;
-  spaces: ReadonlyArray<Space>;
-  activeSpaceId: SpaceId | null;
   defaultCloneParent: string;
   onOpenChange: (open: boolean) => void;
   onSubmit: (value: CreateProjectSubmitValue, options: CreateProjectSubmitOptions) => Promise<void>;
@@ -124,6 +117,8 @@ export function CreateProjectDialog(props: {
   const dialogGeneration = useRef(0);
   const [source, setSource] = useState<"local" | "github">("local");
   const [path, setPath] = useState("");
+  const [appearance, setAppearance] = useState<ProjectAppearance | null>(null);
+  const [logoError, setLogoError] = useState<string | null>(null);
   const [repositoryInput, setRepositoryInput] = useState("");
   const [destinationParent, setDestinationParent] = useState("");
   const [directoryName, setDirectoryName] = useState("");
@@ -133,19 +128,9 @@ export function CreateProjectDialog(props: {
   /**
    * The last path delivered verbatim by the native picker or an OS drop. Those
    * folders exist by construction, so only hand-typed (or hand-edited) paths
-   * opt into create-if-missing — the same split the old Browse/Type-path pair had.
+   * opt into create-if-missing â€” the same split the old Browse/Type-path pair had.
    */
   const [pickedPath, setPickedPath] = useState<string | null>(null);
-  const [selectedSpaceKey, setSelectedSpaceKey] = useState<string>(
-    props.activeSpaceId ?? props.spaces[0]?.id ?? "",
-  );
-  const [spaceEditorOpen, setSpaceEditorOpen] = useState(false);
-  /**
-   * A space created from this dialog, kept locally until the refreshed shell
-   * snapshot delivers it through `props.spaces` — otherwise submitting right
-   * after creating would not find the id and silently fall back to the server's default Space.
-   */
-  const [createdSpace, setCreatedSpace] = useState<Space | null>(null);
   const [isPickingFolder, setIsPickingFolder] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
@@ -168,7 +153,6 @@ export function CreateProjectDialog(props: {
   const directoryNameInputId = `${fieldId}-directory-name`;
   const submitButtonId = `${fieldId}-submit`;
   const sourceFolderLabelId = `${fieldId}-source-folder`;
-  const spaceLabelId = `${fieldId}-space`;
   const errorId = `${fieldId}-error`;
 
   useEffect(() => {
@@ -186,6 +170,8 @@ export function CreateProjectDialog(props: {
     setNameEdited(false);
     setSource("local");
     setPath("");
+    setAppearance(null);
+    setLogoError(null);
     setAdditionalFolders([]);
     setRepositoryInput("");
     setDestinationParent(
@@ -197,9 +183,6 @@ export function CreateProjectDialog(props: {
     submitAbortRef.current = null;
     activeOperationIdRef.current = null;
     setPickedPath(null);
-    setSelectedSpaceKey(props.activeSpaceId ?? props.spaces[0]?.id ?? "");
-    setSpaceEditorOpen(false);
-    setCreatedSpace(null);
     setIsPickingFolder(false);
     setSubmitting(false);
     setFormError(null);
@@ -207,14 +190,7 @@ export function CreateProjectDialog(props: {
     // name field has to happen after that lands or it is immediately undone.
     const frame = requestAnimationFrame(() => document.getElementById(nameInputId)?.focus());
     return () => cancelAnimationFrame(frame);
-  }, [
-    localId,
-    nameInputId,
-    props.activeSpaceId,
-    props.defaultCloneParent,
-    props.open,
-    setAdditionalFolders,
-  ]);
+  }, [localId, nameInputId, props.defaultCloneParent, props.open, setAdditionalFolders]);
 
   // Adjusted during render: GitHub became unavailable while it was the selected source.
   if (!submitting && !githubAvailable && source === "github") {
@@ -233,10 +209,6 @@ export function CreateProjectDialog(props: {
   const trimmedDirectoryName = directoryName.trim();
   const normalizedDirectoryName = normalizeProjectDirectoryName(directoryName);
   const formErrorMeaning = formError ? describeAddProjectError(formError) : null;
-  const spaces =
-    createdSpace && !props.spaces.some((space) => space.id === createdSpace.id)
-      ? [...props.spaces, createdSpace]
-      : props.spaces;
 
   useEffect(() => {
     if (!props.open || remote) return;
@@ -423,8 +395,6 @@ export function CreateProjectDialog(props: {
     submitAbortRef.current = abortController;
     await settleAttempt(
       async () => {
-        const spaceId =
-          spaces.find((space) => space.id === selectedSpaceKey)?.id ?? spaces[0]?.id ?? null;
         if (remote) {
           const navigation = remoteSession?.navigation;
           if (!navigation) throw new Error("This computer is no longer connected.");
@@ -465,11 +435,6 @@ export function CreateProjectDialog(props: {
           if (generation !== dialogGeneration.current) return;
           if (readAvailableWorkspaceNavigation(remoteSession) !== navigation)
             throw new Error("The connection changed. Reconnect to view the project.");
-          if (spaceId !== null && (source === "local" || result.created)) {
-            useRemoteProjectSpacesStore
-              .getState()
-              .assignSpace({ environmentId: computerId, projectId: result.projectId }, spaceId);
-          }
           navigate(workspaceRoute(computerId, result.path));
         } else if (source === "github") {
           const operationId = randomUUID();
@@ -481,7 +446,7 @@ export function CreateProjectDialog(props: {
               repository: parsedRepository ?? repositoryInput.trim(),
               destinationParent: trimmedDestinationParent,
               directoryName: normalizedDirectoryName ?? trimmedDirectoryName,
-              spaceId,
+              appearance,
             },
             { signal: abortController.signal },
           );
@@ -492,8 +457,8 @@ export function CreateProjectDialog(props: {
               name: name.trim(),
               workspaceRoot: trimmedPath,
               additionalFolders,
-              spaceId,
               createIfMissing: path !== pickedPath,
+              appearance,
             },
             { signal: abortController.signal },
           );
@@ -536,26 +501,6 @@ export function CreateProjectDialog(props: {
     props.onOpenChange(open);
   };
 
-  // The space is created right away (same command the sidebar uses) and picked
-  // as the destination, so one Create click ships the project into it.
-  const handleCreateSpace = async (value: SpaceEditorValue) => {
-    const api = readNativeApi();
-    if (!api) throw new Error("The app server is unavailable.");
-    const icon = value.icon;
-    const { spaceId } = await createSpace({ api, name: value.name, icon });
-    const createdAt = new Date().toISOString();
-    setCreatedSpace({
-      id: spaceId,
-      name: value.name,
-      icon,
-      sortOrder: Number.MAX_SAFE_INTEGER,
-      createdAt,
-      updatedAt: createdAt,
-    });
-    setSelectedSpaceKey(spaceId);
-  };
-
-  const selectedSpace = spaces.find((space) => space.id === selectedSpaceKey) ?? spaces[0] ?? null;
   // Only echo the drop/browse result while the path field still matches it;
   // hand-editing the path afterwards puts the box back in its idle state.
   const pickedFolderName =
@@ -568,6 +513,14 @@ export function CreateProjectDialog(props: {
   // as a path is typed, since there is no picker to fall back on.
   const showFolderList =
     folders.length > 0 && (!isElectron || pickedPath === path || additionalFolders.length > 0);
+
+  const previewCwd = trimmedPath || finalClonePath;
+  const previewFolderName =
+    source === "local"
+      ? (trimmedPath.split(/[/\\]/).findLast(Boolean) ?? "")
+      : trimmedDirectoryName;
+  const previewTitle =
+    name.trim() || previewFolderName || t("workspace:searchPalette_untitledProject");
 
   const computerPicker = (
     <div className="flex flex-wrap items-center gap-1 text-ui text-muted-foreground">
@@ -603,257 +556,273 @@ export function CreateProjectDialog(props: {
 
   return (
     <Dialog open={props.open} onOpenChange={handleOpenChange}>
-      <DialogPopup>
+      <DialogPopup className="max-w-3xl">
         <DialogHeader className="px-5 pt-5">
           <DialogTitle>{t("workspace:createProject")}</DialogTitle>
+          <DialogDescription>{t("workspace:createProjectSubtitle")}</DialogDescription>
         </DialogHeader>
-        <DialogPanel className="space-y-4 px-5">
-          <ProjectSourceSegmentedPicker
-            className="mt-4"
-            value={source}
-            disabled={submitting}
-            githubAvailable={githubAvailable}
-            githubUnavailableReason={githubUnavailableReason}
-            onValueChange={(nextSource) => {
-              setSource(nextSource);
-              setFormError(null);
-              setProvisionProgress(null);
-              requestAnimationFrame(() =>
-                document
-                  .getElementById(nextSource === "local" ? pathInputId : repositoryInputId)
-                  ?.focus(),
-              );
-            }}
-          />
-
-          {!githubAvailable ? (
-            <p role="status" className="text-ui-sm text-muted-foreground">
-              {githubUnavailableReason}
-            </p>
-          ) : null}
-
-          {source === "local" ? (
-            <>
-              <InputGroup className={PROJECT_DIALOG_FIELD_CONTROL_CLASS_NAME}>
-                <InputGroupAddon className="w-10 self-stretch border-e border-border ps-0">
-                  <FolderIcon
-                    className="size-4 text-[var(--color-text-foreground-tertiary)]"
-                    aria-hidden="true"
+        <DialogPanel className="px-5">
+          <div className="grid min-w-0 gap-6 sm:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+            <aside
+              aria-hidden="true"
+              className="hidden min-w-0 flex-col rounded-xl border border-border bg-foreground/5 p-5 sm:flex"
+            >
+              <div className="flex flex-1 flex-col items-center justify-center gap-4 text-center">
+                <div className="flex size-16 shrink-0 items-center justify-center rounded-2xl border border-border bg-background text-muted-foreground">
+                  <ProjectSidebarIcon
+                    cwd={previewCwd}
+                    expanded={false}
+                    appearance={appearance}
+                    glyphClassName="size-8"
                   />
-                </InputGroupAddon>
-                <InputGroupInput
-                  id={nameInputId}
-                  value={name}
-                  aria-label="Project name"
-                  placeholder="Project name"
-                  maxLength={120}
-                  disabled={submitting}
-                  onChange={(event) => {
-                    setName(event.target.value);
-                    setNameEdited(true);
-                  }}
-                  onKeyDown={submitOnEnter}
-                />
-              </InputGroup>
-              {computerPicker}
-              <FolderPathInput
-                key={computerId}
-                className={PROJECT_DIALOG_FIELD_CONTROL_CLASS_NAME}
-                browse={browseFolders}
-                id={pathInputId}
-                value={path}
-                aria-label={t("workspace:projectFolderPath")}
-                placeholder={t("workspace:pathToProject")}
-                disabled={submitting || isPickingFolder}
-                aria-invalid={formError ? true : undefined}
-                {...(formError ? { "aria-describedby": errorId } : {})}
-                onChange={(next) => {
-                  setPath(next);
-                  setFormError(null);
-                  if (!nameEdited) setName(next.split(/[/\\]/).findLast(Boolean) ?? "");
-                }}
-                onEnter={submitOnEnter}
-              />
-              {showFolderList ? (
-                <ProjectFolderList
-                  folders={folders}
-                  disabled={submitting || isPickingFolder}
-                  onMakePrimary={makeFolderPrimary}
-                  onRemove={removeFolder}
-                  addRow={
-                    <ProjectFolderAddRow
-                      key={computerId}
-                      browse={browseFolders}
-                      picker={!remote && isElectron}
-                      disabled={isPickingFolder || submitting}
-                      picking={isPickingFolder}
-                      highlighted={isDropTarget}
-                      inputId={additionalFolderInputId}
-                      onBrowse={() => void handleBrowse("additional")}
-                      onAdd={addAdditionalFolder}
-                      onInputChange={() => setFormError(null)}
-                    />
-                  }
-                />
-              ) : (
-                <div className="space-y-2">
-                  <span
-                    id={sourceFolderLabelId}
-                    className={cn("block", dialogFieldLabelClassName, "text-ui text-foreground")}
-                  >
-                    {t("workspace:sourceFolder")}
-                  </span>
-                  <div
-                    className={cn(
-                      "flex flex-col gap-2",
-                      isDropTarget && "border-[color:var(--color-border-focus)] bg-foreground/6",
-                    )}
-                  >
-                    <button
-                      type="button"
-                      aria-labelledby={sourceFolderLabelId}
-                      disabled={!selectedComputer?.available || isPickingFolder || submitting}
-                      className={cn(
-                        "flex min-h-12 w-full cursor-pointer items-center gap-2.5 rounded-xl border border-border px-3.5 text-start text-ui text-[var(--color-text-foreground)] transition-colors outline-none hover:bg-foreground/4 focus-visible:border-[color:var(--color-border-heavy)] disabled:opacity-50",
-                        isDropTarget && "border-[color:var(--color-border-focus)] bg-foreground/6",
-                      )}
-                      onClick={() => void handleBrowse()}
-                    >
-                      <FolderAddIcon className="size-4.5" aria-hidden="true" />
-                      {isPickingFolder ? (
-                        t("workspace:openingTheFolderPicker")
-                      ) : pickedFolderName ? (
-                        <span className="flex min-w-0 flex-col">
-                          <span className="truncate">{pickedFolderName}</span>
-                          <span
-                            className="truncate text-ui-xs text-[var(--color-text-foreground-tertiary)]"
-                            title={pickedPath ?? undefined}
-                          >
-                            {pickedPath}
-                          </span>
-                        </span>
-                      ) : (
-                        t("workspace:addFolder")
-                      )}
-                    </button>
-                    {!selectedComputer?.available ? (
-                      <p role="status" className="text-ui-sm text-muted-foreground">
-                        This computer is unavailable. Reconnect or choose another computer.
-                      </p>
-                    ) : null}
-                  </div>
                 </div>
-              )}
-            </>
-          ) : (
-            <>
-              {computerPicker}
-              {remote ? (
-                <p className="text-ui-sm text-muted-foreground">
-                  {t("git:cloneUsesSelectedComputer")}
-                </p>
-              ) : null}
-              <CreateGitHubProjectFields
-                browse={browseFolders}
-                repositoryInputId={repositoryInputId}
-                destinationParentInputId={destinationParentInputId}
-                directoryNameInputId={directoryNameInputId}
-                errorId={errorId}
-                repositoryInput={repositoryInput}
-                destinationParent={destinationParent}
-                directoryName={directoryName}
-                finalClonePath={finalClonePath}
-                formError={formError}
-                provisionProgress={provisionProgress}
-                isPickingFolder={isPickingFolder}
-                submitting={submitting}
-                onRepositoryChange={(nextInput) => {
-                  setRepositoryInput(nextInput);
-                  const nextRepository = parseGitHubRepositoryInput(nextInput);
-                  if (nextRepository && !directoryNameEditedRef.current) {
-                    setDirectoryName(nextRepository.split("/").at(-1) ?? "");
-                  }
-                  setFormError(null);
-                }}
-                onDestinationParentChange={(nextParent) => {
-                  setDestinationParent(nextParent);
-                  setFormError(null);
-                }}
-                onDirectoryNameChange={(nextName) => {
-                  setDirectoryName(nextName);
-                  directoryNameEditedRef.current = true;
-                  setFormError(null);
-                }}
-                onBrowse={() => void handleBrowse()}
-                onSubmitKeyDown={submitOnEnter}
-              />
-            </>
-          )}
-
-          {!remote ? (
-            <div className="space-y-2">
-              <span
-                id={spaceLabelId}
-                className={cn("block", dialogFieldLabelClassName, "text-ui text-foreground")}
-              >
-                {t("common:space")}
-              </span>
-              <div className="flex items-center gap-2">
-                <Select
-                  value={selectedSpaceKey}
-                  onValueChange={(next) => {
-                    if (typeof next === "string") setSelectedSpaceKey(next);
-                  }}
-                >
-                  <SelectTrigger
-                    aria-labelledby={spaceLabelId}
-                    className={cn(PROJECT_DIALOG_FIELD_CONTROL_CLASS_NAME, "min-w-0 flex-1")}
-                  >
-                    <SelectValue>
-                      <span className="flex items-center gap-2">
-                        <SpaceIcon
-                          icon={selectedSpace?.icon ?? DEFAULT_SPACE_ICON}
-                          className="size-3.5"
-                        />
-                        {selectedSpace?.name ?? t("workspace:noSpace")}
-                      </span>
-                    </SelectValue>
-                  </SelectTrigger>
-                  <ComposerPickerSelectPopup align="start">
-                    {spaces.map((space) => (
-                      <SelectItem key={space.id} value={space.id}>
-                        <span className="flex items-center gap-2">
-                          <SpaceIcon icon={space.icon} className="size-3.5" />
-                          {space.name}
-                        </span>
-                      </SelectItem>
-                    ))}
-                  </ComposerPickerSelectPopup>
-                </Select>
-                <Button
-                  variant="outline"
-                  size="icon"
-                  aria-label={t("workspace:newSpace")}
-                  disabled={submitting}
-                  className={cn(PROJECT_DIALOG_FIELD_CONTROL_CLASS_NAME, "w-9 shrink-0 sm:h-9")}
-                  onClick={() => setSpaceEditorOpen(true)}
-                >
-                  <CentralIcon name="plus-medium" className="size-4" aria-hidden="true" />
-                </Button>
+                <div className="min-w-0 space-y-1">
+                  <p className="truncate text-ui-lg font-medium text-foreground">{previewTitle}</p>
+                  {previewCwd ? (
+                    <p className="truncate text-ui-sm text-muted-foreground" title={previewCwd}>
+                      {previewCwd}
+                    </p>
+                  ) : null}
+                  {selectedComputer ? (
+                    <p className="truncate text-ui-xs text-muted-foreground">
+                      {selectedComputer.label}
+                    </p>
+                  ) : null}
+                </div>
               </div>
-            </div>
-          ) : null}
+            </aside>
+            <div className="min-w-0 space-y-4">
+              {!remote ? (
+                <div className="space-y-2">
+                  <p className="text-ui-sm font-medium text-foreground">
+                    {t("workspace:projectLogo")}
+                  </p>
+                  <div className="flex flex-wrap items-center gap-3">
+                    <ProjectSidebarIcon
+                      label={name || previewFolderName}
+                      cwd={previewCwd}
+                      expanded={false}
+                      appearance={appearance}
+                      glyphClassName="size-14 rounded-xl"
+                    />
+                    <ProjectGradientSwatches
+                      value={appearance}
+                      onSelect={setAppearance}
+                      className="min-w-0 flex-1"
+                    />
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <ProjectLogoUploadButton onUploaded={setAppearance} onError={setLogoError} />
+                    <p className="min-w-0 text-ui-xs text-muted-foreground">
+                      {t("workspace:projectLogoUploadHint")}
+                    </p>
+                  </div>
+                  {logoError ? (
+                    <p role="alert" className="text-ui-xs text-destructive">
+                      {logoError}
+                    </p>
+                  ) : null}
+                </div>
+              ) : null}
+              <ProjectSourceSegmentedPicker
+                value={source}
+                disabled={submitting}
+                githubAvailable={githubAvailable}
+                githubUnavailableReason={githubUnavailableReason}
+                onValueChange={(nextSource) => {
+                  setSource(nextSource);
+                  setFormError(null);
+                  setProvisionProgress(null);
+                  requestAnimationFrame(() =>
+                    document
+                      .getElementById(nextSource === "local" ? pathInputId : repositoryInputId)
+                      ?.focus(),
+                  );
+                }}
+              />
 
-          {formError ? (
-            <div id={errorId} role="alert" className="space-y-1">
-              <p className="text-ui-xs text-destructive">{formError}</p>
-              {formErrorMeaning ? (
-                <p className="text-ui-xs text-[var(--color-text-foreground-tertiary)]">
-                  {formErrorMeaning}
+              {!githubAvailable ? (
+                <p role="status" className="text-ui-sm text-muted-foreground">
+                  {githubUnavailableReason}
                 </p>
               ) : null}
+
+              {source === "local" ? (
+                <>
+                  <InputGroup className={PROJECT_DIALOG_FIELD_CONTROL_CLASS_NAME}>
+                    <InputGroupAddon className="w-10 self-stretch border-e border-border ps-0">
+                      <FolderIcon
+                        className="size-4 text-[var(--color-text-foreground-tertiary)]"
+                        aria-hidden="true"
+                      />
+                    </InputGroupAddon>
+                    <InputGroupInput
+                      id={nameInputId}
+                      value={name}
+                      aria-label="Project name"
+                      placeholder="Project name"
+                      maxLength={120}
+                      disabled={submitting}
+                      onChange={(event) => {
+                        setName(event.target.value);
+                        setNameEdited(true);
+                      }}
+                      onKeyDown={submitOnEnter}
+                    />
+                  </InputGroup>
+                  {computerPicker}
+                  <FolderPathInput
+                    key={computerId}
+                    className={PROJECT_DIALOG_FIELD_CONTROL_CLASS_NAME}
+                    browse={browseFolders}
+                    id={pathInputId}
+                    value={path}
+                    aria-label={t("workspace:projectFolderPath")}
+                    placeholder={t("workspace:pathToProject")}
+                    disabled={submitting || isPickingFolder}
+                    aria-invalid={formError ? true : undefined}
+                    {...(formError ? { "aria-describedby": errorId } : {})}
+                    onChange={(next) => {
+                      setPath(next);
+                      setFormError(null);
+                      if (!nameEdited) setName(next.split(/[/\\]/).findLast(Boolean) ?? "");
+                    }}
+                    onEnter={submitOnEnter}
+                  />
+                  {showFolderList ? (
+                    <ProjectFolderList
+                      folders={folders}
+                      disabled={submitting || isPickingFolder}
+                      onMakePrimary={makeFolderPrimary}
+                      onRemove={removeFolder}
+                      addRow={
+                        <ProjectFolderAddRow
+                          key={computerId}
+                          browse={browseFolders}
+                          picker={!remote && isElectron}
+                          disabled={isPickingFolder || submitting}
+                          picking={isPickingFolder}
+                          highlighted={isDropTarget}
+                          inputId={additionalFolderInputId}
+                          onBrowse={() => void handleBrowse("additional")}
+                          onAdd={addAdditionalFolder}
+                          onInputChange={() => setFormError(null)}
+                        />
+                      }
+                    />
+                  ) : (
+                    <div className="space-y-2">
+                      <span
+                        id={sourceFolderLabelId}
+                        className={cn(
+                          "block",
+                          dialogFieldLabelClassName,
+                          "text-ui text-foreground",
+                        )}
+                      >
+                        {t("workspace:sourceFolder")}
+                      </span>
+                      <div
+                        className={cn(
+                          "flex flex-col gap-2",
+                          isDropTarget &&
+                            "border-[color:var(--color-border-focus)] bg-foreground/6",
+                        )}
+                      >
+                        <button
+                          type="button"
+                          aria-labelledby={sourceFolderLabelId}
+                          disabled={!selectedComputer?.available || isPickingFolder || submitting}
+                          className={cn(
+                            "flex min-h-12 w-full cursor-pointer items-center gap-2.5 rounded-xl border border-border px-3.5 text-start text-ui text-[var(--color-text-foreground)] transition-colors outline-none hover:bg-foreground/4 focus-visible:border-[color:var(--color-border-heavy)] disabled:opacity-50",
+                            isDropTarget &&
+                              "border-[color:var(--color-border-focus)] bg-foreground/6",
+                          )}
+                          onClick={() => void handleBrowse()}
+                        >
+                          <FolderAddIcon className="size-4.5" aria-hidden="true" />
+                          {isPickingFolder ? (
+                            t("workspace:openingTheFolderPicker")
+                          ) : pickedFolderName ? (
+                            <span className="flex min-w-0 flex-col">
+                              <span className="truncate">{pickedFolderName}</span>
+                              <span
+                                className="truncate text-ui-xs text-[var(--color-text-foreground-tertiary)]"
+                                title={pickedPath ?? undefined}
+                              >
+                                {pickedPath}
+                              </span>
+                            </span>
+                          ) : (
+                            t("workspace:addFolder")
+                          )}
+                        </button>
+                        {!selectedComputer?.available ? (
+                          <p role="status" className="text-ui-sm text-muted-foreground">
+                            This computer is unavailable. Reconnect or choose another computer.
+                          </p>
+                        ) : null}
+                      </div>
+                    </div>
+                  )}
+                </>
+              ) : (
+                <>
+                  {computerPicker}
+                  {remote ? (
+                    <p className="text-ui-sm text-muted-foreground">
+                      {t("git:cloneUsesSelectedComputer")}
+                    </p>
+                  ) : null}
+                  <CreateGitHubProjectFields
+                    browse={browseFolders}
+                    repositoryInputId={repositoryInputId}
+                    destinationParentInputId={destinationParentInputId}
+                    directoryNameInputId={directoryNameInputId}
+                    errorId={errorId}
+                    repositoryInput={repositoryInput}
+                    destinationParent={destinationParent}
+                    directoryName={directoryName}
+                    finalClonePath={finalClonePath}
+                    formError={formError}
+                    provisionProgress={provisionProgress}
+                    isPickingFolder={isPickingFolder}
+                    submitting={submitting}
+                    onRepositoryChange={(nextInput) => {
+                      setRepositoryInput(nextInput);
+                      const nextRepository = parseGitHubRepositoryInput(nextInput);
+                      if (nextRepository && !directoryNameEditedRef.current) {
+                        setDirectoryName(nextRepository.split("/").at(-1) ?? "");
+                      }
+                      setFormError(null);
+                    }}
+                    onDestinationParentChange={(nextParent) => {
+                      setDestinationParent(nextParent);
+                      setFormError(null);
+                    }}
+                    onDirectoryNameChange={(nextName) => {
+                      setDirectoryName(nextName);
+                      directoryNameEditedRef.current = true;
+                      setFormError(null);
+                    }}
+                    onBrowse={() => void handleBrowse()}
+                    onSubmitKeyDown={submitOnEnter}
+                  />
+                </>
+              )}
+
+              {formError ? (
+                <div id={errorId} role="alert" className="space-y-1">
+                  <p className="text-ui-xs text-destructive">{formError}</p>
+                  {formErrorMeaning ? (
+                    <p className="text-ui-xs text-[var(--color-text-foreground-tertiary)]">
+                      {formErrorMeaning}
+                    </p>
+                  ) : null}
+                </div>
+              ) : null}
             </div>
-          ) : null}
+          </div>
         </DialogPanel>
         <DialogFooter className="px-5 pb-5">
           <Button
@@ -883,13 +852,6 @@ export function CreateProjectDialog(props: {
                 : t("workspace:createProject")}
           </Button>
         </DialogFooter>
-        <SpaceEditorDialog
-          open={spaceEditorOpen}
-          mode="create"
-          existingNames={spaces.map((space) => space.name)}
-          onOpenChange={setSpaceEditorOpen}
-          onSubmit={handleCreateSpace}
-        />
       </DialogPopup>
     </Dialog>
   );

@@ -254,6 +254,8 @@ const makeProviderTextGeneration = Effect.gen(function* () {
       dispatch("generateThreadRecap", input, (service, routedInput) =>
         service.generateThreadRecap(routedInput),
       ),
+    generateText: (input) =>
+      dispatch("generateText", input, (service, routedInput) => service.generateText(routedInput)),
     generateComposerPrediction: (input) =>
       dispatch("generateComposerPrediction", input, (service, routedInput) =>
         service.generateComposerPrediction(routedInput),

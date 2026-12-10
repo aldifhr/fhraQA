@@ -4,7 +4,6 @@
 // Exports: LayoutSettingsView
 
 import { type AppSettingsBinding } from "~/appSettings";
-import { GROUPS_ON } from "~/betaFeatures";
 import { BooleanSettingRow, BooleanSettingToggle } from "~/components/settings/BooleanSettingRow";
 import { SettingResetButton, SettingsSelectControl } from "~/components/settings/SettingControls";
 import {
@@ -133,18 +132,6 @@ export function LayoutSettingsView(binding: AppSettingsBinding) {
           resetLabel="settings:chatsSection"
           ariaLabel="settings:showTheChatsSectionInTheSidebar"
         />
-
-        {GROUPS_ON ? (
-          <BooleanSettingRow
-            {...binding}
-            id="setting-hubs"
-            settingKey="showGroupsSection"
-            title="common:hubs"
-            description="settings:showTheHubsTabInTheSidebarSwitcher"
-            resetLabel="settings:hubsSection2"
-            ariaLabel="settings:showTheHubsSectionInTheSidebar"
-          />
-        ) : null}
 
         <BooleanSettingRow
           {...binding}

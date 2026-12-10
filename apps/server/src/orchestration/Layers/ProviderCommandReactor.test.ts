@@ -1438,24 +1438,6 @@ describe("ProviderCommandReactor", () => {
     expect((await harness.completionState())[0]?.context_consumed).toBe(1);
   });
 
-  it("prefixes the provider input with the project context packet", async () => {
-    const harness = await createHarness({
-      formatContextPacket: "Project context packet MARKER-PACKET-42",
-    });
-    await dispatchHarnessUserTurn(harness, {
-      messageId: "context-packet-message",
-      text: "What happened?",
-      createdAt: new Date().toISOString(),
-    });
-    await waitFor(() => harness.sendTurn.mock.calls.length === 1);
-    const sentInput = harness.sendTurn.mock.calls[0]?.[0] as { readonly input?: string };
-    expect(sentInput.input).toContain("Project context packet MARKER-PACKET-42");
-    expect(sentInput.input).toContain("What happened?");
-    expect(sentInput.input?.indexOf("MARKER-PACKET-42") ?? -1).toBeLessThan(
-      sentInput.input?.indexOf("What happened?") ?? Number.POSITIVE_INFINITY,
-    );
-  });
-
   describe("multi-folder projects", () => {
     const dispatchTurn = (harness: Awaited<ReturnType<typeof createHarness>>, id: string) =>
       dispatchHarnessUserTurn(harness, {
@@ -1466,7 +1448,6 @@ describe("ProviderCommandReactor", () => {
 
     it("grants the extra folders natively and lists every folder before the message", async () => {
       const harness = await createHarness({
-        formatContextPacket: "Project context packet MARKER-PACKET-42",
         projectAdditionalFolders: ["/tmp/provider-api", "/tmp/provider-shared"],
       });
       await dispatchTurn(harness, "grant");
@@ -1477,7 +1458,6 @@ describe("ProviderCommandReactor", () => {
         additionalDirectories: ["/tmp/provider-api", "/tmp/provider-shared"],
       });
       const sentInput = (harness.sendTurn.mock.calls[0]?.[0] as { readonly input?: string }).input;
-      expect(sentInput).toContain("MARKER-PACKET-42");
       expect(sentInput).toContain(
         [
           "<project_folders>",

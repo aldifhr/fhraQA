@@ -1,5 +1,5 @@
 // FILE: AppRail.tsx
-// Purpose: The rail layout's fixed icon tab strip (Home, Spaces, route destinations, Settings).
+// Purpose: The rail layout's fixed icon tab strip (Home, route destinations, Settings).
 // Layer: App shell component
 // Exports: AppRail, AppRailItem, AppRailPortal, AppRailSlotProvider
 // Depends on: SidebarIconButton and the shared sidebar row tokens. ThreadSidebar owns the
@@ -8,6 +8,7 @@
 
 import {
   type ComponentType,
+  type CSSProperties,
   createContext,
   type MouseEvent as ReactMouseEvent,
   type ReactNode,
@@ -21,18 +22,11 @@ import { TasksCoachmark } from "./OneTimeCoachmark";
 import type { RailItemId } from "~/appRail.logic";
 import { useEditorRailStore, type EditorRailItem } from "~/editorRailStore";
 import { createCentralIconComponent } from "~/lib/central-icons";
-import {
-  CanvasIcon,
-  ClockIcon,
-  CodeReviewIcon,
-  FoldersIcon,
-  HomeIcon,
-  InboxIcon,
-  TasksIcon,
-} from "~/lib/icons";
+import { CanvasIcon, ClockIcon, CodeReviewIcon, HomeIcon, InboxIcon, TasksIcon } from "~/lib/icons";
 import {
   projectAppearanceKey,
   projectColorValue,
+  projectGradientValue,
   type ProjectAppearance,
 } from "~/lib/projectAppearance";
 import { cn } from "~/lib/utils";
@@ -61,7 +55,7 @@ export type AppRailGlyphs = {
 export const APP_RAIL_GLYPH_CLASS_NAME = "size-5.5";
 
 /** Rail glyph box for art that keeps more padding in the same 24 grid: every masked Central
- *  glyph (75–83% ink) and the Hugeicons drawn that inset (Tasks, Spaces). One step up paints
+ *  glyph (75–83% ink) and the Hugeicons drawn that inset (Tasks). One step up paints
  *  the same ~19px of ink, instead of reading lighter than the item beside it. */
 export const APP_RAIL_INSET_GLYPH_CLASS_NAME = "size-6";
 
@@ -90,16 +84,25 @@ export function railProjectGlyphs(
   const cacheKey = `project-initials:${label}:${projectAppearanceKey(appearance)}`;
   const cached = glyphCache.get(cacheKey);
   if (cached) return cached;
-  const color =
-    appearance?.kind === "icon" && appearance.color !== null
-      ? projectColorValue(appearance.color)
-      : null;
+  const style: CSSProperties | null =
+    appearance?.kind === "gradient"
+      ? { backgroundImage: projectGradientValue(appearance.gradient), color: "#fff" }
+      : appearance?.kind === "image"
+        ? {
+            backgroundImage: `url(${appearance.dataUrl})`,
+            backgroundSize: "cover",
+            backgroundPosition: "center",
+            color: "#fff",
+          }
+        : appearance?.kind === "icon" && appearance.color !== null
+          ? { color: projectColorValue(appearance.color) }
+          : null;
   function ProjectRailGlyph({ className }: { className?: string }) {
     return (
       <ProjectInitialsBadge
         label={label}
         {...(className ? { className } : {})}
-        {...(color ? { style: { color } } : {})}
+        {...(style ? { style } : {})}
       />
     );
   }
@@ -120,23 +123,15 @@ const sameGlyphs = (
 ): AppRailGlyphs => ({ idle: glyph, active: glyph, className });
 
 /** Hugeicons rail items: the same stroke glyph at rest and active. */
-type HugeiconRailItemId =
-  | "home"
-  | "canvas"
-  | "inbox"
-  | "pullRequests"
-  | "automations"
-  | "tasks"
-  | "spaces";
+type HugeiconRailItemId = "home" | "canvas" | "inbox" | "pullRequests" | "automations" | "tasks";
 const RAIL_HUGEICON_GLYPHS: Record<HugeiconRailItemId, AppRailGlyphs> = {
   home: sameGlyphs(HomeIcon),
   canvas: sameGlyphs(CanvasIcon),
   inbox: sameGlyphs(InboxIcon),
   pullRequests: sameGlyphs(CodeReviewIcon),
   automations: sameGlyphs(ClockIcon),
-  // Tasks and Spaces draw their art inset in the grid like the Central glyphs do.
+  // Tasks draws its art inset in the grid like the Central glyphs do.
   tasks: sameGlyphs(TasksIcon, APP_RAIL_INSET_GLYPH_CLASS_NAME),
-  spaces: sameGlyphs(FoldersIcon, APP_RAIL_INSET_GLYPH_CLASS_NAME),
 };
 
 /** Central glyphs matching the Codex rail for the remaining fixed rail items. */
@@ -145,8 +140,6 @@ const RAIL_ITEM_GLYPH_NAMES: Record<Exclude<RailItemId, HugeiconRailItemId>, str
   notes: "notes",
   whiteboards: "board",
   apps: "apps",
-  // Hubs (stored id "studio") use a connected-node glyph so they do not read as Apps.
-  studio: "agent-network",
   settings: "settings-gear-4",
 };
 
@@ -197,7 +190,6 @@ export function appRailButtonClassName(active: boolean): string {
 
 export const APP_RAIL_LABEL_KEYS = {
   home: "common:home",
-  spaces: "common:spaces",
   inbox: "workspace:inbox",
   canvas: "workspace:canvasTitle",
   notes: "workspace:notes_title",
@@ -207,7 +199,6 @@ export const APP_RAIL_LABEL_KEYS = {
   pullRequests: "workspace:codeReview",
   automations: "automation:detail_breadcrumb",
   apps: "workspace:apps_title",
-  studio: "common:hubs",
   settings: "workspace:toast_settings",
   "editor:file": "workspace:toolCallDetails_filesSection",
   "editor:diff": "workspace:toolCallDetails_diffSection",
@@ -296,7 +287,7 @@ export function AppRail({ items, shortcuts, bottomItems, bottomSlot }: AppRailPr
   return (
     <nav
       aria-label={t("common:primary")}
-      className="flex w-(--app-rail-width) shrink-0 flex-col items-center gap-1.5 pt-2.5 pb-2.5 font-system-ui"
+      className="flex h-full w-(--app-rail-width) shrink-0 flex-col items-center gap-1.5 pt-2.5 pb-2.5 font-system-ui"
     >
       <div className="flex min-h-0 w-full flex-1 flex-col items-center gap-1.5 overflow-y-auto [scrollbar-width:none]">
         {fixedItems.map((item) => (

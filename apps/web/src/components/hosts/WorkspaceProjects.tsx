@@ -21,7 +21,11 @@ import {
 } from "../../lib/icons";
 import { createClientPointMenuAnchor } from "../../lib/clientPointMenuAnchor";
 import { pinActionLabel } from "../../lib/pin";
-import { DEFAULT_PROJECT_ICON, projectColorValue } from "../../lib/projectAppearance";
+import {
+  DEFAULT_PROJECT_ICON,
+  projectAppearanceInitial,
+  projectColorValue,
+} from "../../lib/projectAppearance";
 import {
   type deriveWorkspaceProjectThreadRows,
   workspaceThreadKey,
@@ -40,7 +44,7 @@ import { Tooltip, TooltipTrigger } from "../ui/tooltip";
 import { resolveProjectStatusIndicator, resolveSidebarRootThreadId } from "../Sidebar.logic";
 import { FolderIcon, FolderOpenIcon } from "~/lib/icons";
 import { t as translate } from "~/i18n";
-import { ProjectEmojiGlyph } from "../ProjectSidebarIcon";
+import { ProjectEmojiGlyph, ProjectGradientGlyph } from "../ProjectSidebarIcon";
 import { SidebarIconButton } from "../SidebarIconButton";
 import { SidebarProjectRowContent } from "../SidebarProjectRowContent";
 import { SidebarSectionToolbar } from "../SidebarSectionToolbar";
@@ -175,6 +179,23 @@ function WorkspaceProjectIcon({
   const appearance = entry.project.appearance;
   if (appearance?.kind === "emoji")
     return <ProjectEmojiGlyph emoji={appearance.emoji} className="size-4" />;
+  if (appearance?.kind === "gradient")
+    return (
+      <ProjectGradientGlyph
+        gradient={appearance.gradient}
+        initial={projectAppearanceInitial(entry.project.name)}
+        className="size-4"
+      />
+    );
+  if (appearance?.kind === "image")
+    return (
+      <img
+        src={appearance.dataUrl}
+        alt=""
+        aria-hidden="true"
+        className="size-4 rounded-[3px] object-cover ring-1 ring-foreground/15"
+      />
+    );
   const style: CSSProperties | undefined = appearance?.color
     ? { color: projectColorValue(appearance.color) }
     : undefined;

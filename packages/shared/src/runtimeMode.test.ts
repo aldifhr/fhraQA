@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  enforceQaRuntimeMode,
   normalizeRuntimeModeForProvider,
   providerSupportsAutoRuntimeMode,
   runtimeModeEscalatesPrivilege,
@@ -26,5 +27,14 @@ describe("runtime mode compatibility", () => {
     expect(runtimeModeEscalatesPrivilege("approval-required", "auto")).toBe(true);
     expect(runtimeModeEscalatesPrivilege("auto", "full-access")).toBe(true);
     expect(runtimeModeEscalatesPrivilege("auto", "approval-required")).toBe(false);
+  });
+
+  it("downgrades full access to approval-required for QA sessions", () => {
+    expect(enforceQaRuntimeMode("full-access", "opencode")).toBe("approval-required");
+    expect(enforceQaRuntimeMode("full-access", "codex")).toBe("approval-required");
+    expect(enforceQaRuntimeMode("approval-required", "opencode")).toBe("approval-required");
+    expect(enforceQaRuntimeMode("auto", "codex")).toBe("auto");
+    // Antigravity's only supported mode is full access.
+    expect(enforceQaRuntimeMode("full-access", "antigravity")).toBe("full-access");
   });
 });

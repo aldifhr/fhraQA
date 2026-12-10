@@ -1,4 +1,5 @@
 import type { ClientOrchestrationCommand, OrchestrationCommand, ProjectId } from "@fhra/contracts";
+import { enforceQaRuntimeMode } from "@fhra/shared/runtimeMode";
 import { isWorkspaceRootWithin, workspaceRootsEqual } from "@fhra/shared/threadWorkspace";
 import type { FileSystem, Path } from "effect";
 import { Effect, Schedule } from "effect";
@@ -361,6 +362,13 @@ export function makeDispatchCommandNormalizer<E>(options: DispatchCommandNormali
     return {
       command: {
         ...turnStartCommand,
+        // FhraQA never runs a client-requested turn with full access. This is
+        // the external command boundary; the provider start/resume path also
+        // overrides a persisted full-access thread.
+        runtimeMode: enforceQaRuntimeMode(
+          turnStartCommand.runtimeMode,
+          turnStartCommand.modelSelection?.provider,
+        ),
         message: {
           ...turnStartCommand.message,
           attachments: normalizedAttachments,

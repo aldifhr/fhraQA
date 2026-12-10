@@ -136,8 +136,6 @@ interface ChatTranscriptPaneProps {
   terminalWorkspaceTerminalTabActive: boolean;
   timelineEntries: ComponentProps<typeof MessagesTimeline>["timelineEntries"];
   messageChangeSignal?: ComponentProps<typeof MessagesTimeline>["messageChangeSignal"];
-  hubWorkItemsByMessageId?: ComponentProps<typeof MessagesTimeline>["hubWorkItemsByMessageId"];
-  hubBots?: ComponentProps<typeof MessagesTimeline>["hubBots"];
   timestampFormat: TimestampFormat;
   /** Sound the message trail moves with (macOS desktop setting). */
   messageTrailAudioSource?: MessageTrailAudioSource;
@@ -242,8 +240,6 @@ export const ChatTranscriptPane = memo(function ChatTranscriptPane({
   terminalWorkspaceTerminalTabActive,
   timelineEntries,
   messageChangeSignal,
-  hubWorkItemsByMessageId,
-  hubBots,
   timestampFormat,
   messageTrailAudioSource,
   messageTrailMicrophoneId,
@@ -452,8 +448,6 @@ export const ChatTranscriptPane = memo(function ChatTranscriptPane({
               {...(turnRecoveryDisabled !== undefined ? { turnRecoveryDisabled } : {})}
               {...(onContinueFailedTurn ? { onContinueFailedTurn } : {})}
               {...(onChangeRecoveryModel ? { onChangeRecoveryModel } : {})}
-              hubWorkItemsByMessageId={hubWorkItemsByMessageId}
-              {...(hubBots ? { hubBots } : {})}
               messageChangeSignal={messageChangeSignal ?? timelineEntries}
               turnDiffSummaryByAssistantMessageId={turnDiffSummaryByAssistantMessageId}
               turnTimingByTurnId={turnTimingByTurnId}

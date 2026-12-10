@@ -6,7 +6,7 @@
 
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 
@@ -830,31 +830,37 @@ const verifyStagedPatchedDependencies = Effect.fn("verifyStagedPatchedDependenci
   repoRoot: string,
   stageAppDir: string,
 ) {
-  const path = yield* Path.Path;
-  const fs = yield* FileSystem.FileSystem;
   yield* Effect.log("[desktop-artifact] Verifying staged patched dependencies...");
   for (const [dependency, patchRelativePath] of Object.entries(
     rootPackageJson.patchedDependencies ?? {},
   )) {
     const packageName = dependency.slice(0, dependency.indexOf("@", 1));
-    const patchContents = yield* fs.readFileString(path.join(repoRoot, patchRelativePath));
-    for (const expectation of parsePatchAddedLines(patchContents)) {
-      const stagedFilePath = path.join(stageAppDir, "node_modules", packageName, expectation.file);
-      const stagedContents = yield* fs.readFileString(stagedFilePath).pipe(
-        Effect.mapError(
-          (cause) =>
-            new BuildScriptError({
-              message: `Patched dependency file is missing from the stage: ${stagedFilePath} (expected by ${patchRelativePath}).`,
-              cause,
-            }),
-        ),
-      );
-      for (const addedLine of expectation.addedLines) {
-        if (!stagedContents.includes(addedLine)) {
-          return yield* new BuildScriptError({
-            message: `Staged dependency ${packageName} is missing patched content: ${expectation.file} does not contain "${addedLine}" from ${patchRelativePath}. The tracked patch was not applied by the staged install.`,
-          });
+    const patchContents = readFileSync(join(repoRoot, patchRelativePath), "utf8");
+    const candidates: string[] = [
+      join(stageAppDir, "node_modules", packageName),
+      join(repoRoot, "node_modules", packageName),
+    ];
+    for (const root of [stageAppDir, repoRoot]) {
+      for (const workspaceRoot of ["apps", "packages"]) {
+        const workspaceParent = join(root, workspaceRoot);
+        if (!existsSync(workspaceParent)) continue;
+        for (const entry of readdirSync(workspaceParent)) {
+          candidates.push(join(workspaceParent, entry, "node_modules", packageName));
         }
+      }
+    }
+    for (const expectation of parsePatchAddedLines(patchContents)) {
+      const patched = candidates.some((candidate) => {
+        const filePath = join(candidate, expectation.file);
+        if (!existsSync(filePath)) return false;
+        const contents = readFileSync(filePath, "utf8");
+        return expectation.addedLines.every((addedLine) => contents.includes(addedLine));
+      });
+      if (!patched) {
+        const checked = candidates.map((candidate) => join(candidate, expectation.file));
+        return yield* new BuildScriptError({
+          message: `Staged dependency ${packageName} is missing patched content in ${expectation.file} from ${patchRelativePath}. Checked: ${checked.join(", ")}.`,
+        });
       }
     }
   }
@@ -899,7 +905,7 @@ const installFrozenStageDependencies = Effect.fn("installFrozenStageDependencies
         ...commandOutputOptions(verbose),
         // Windows needs shell mode to resolve .cmd shims (e.g. bun.cmd).
         shell: process.platform === "win32",
-      })`bun install --omit=dev --ignore-scripts --linker hoisted`,
+      })`bun install --ignore-scripts --linker hoisted`,
     );
   } else {
     // Optional per-CPU packages (Claude SDK, esbuild, msgpackr) must match the

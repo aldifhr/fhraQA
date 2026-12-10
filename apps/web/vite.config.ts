@@ -12,9 +12,9 @@ import react from "@vitejs/plugin-react";
 import { tanstackRouter } from "@tanstack/router-plugin/vite";
 import { defineConfig, type Plugin } from "vite";
 import pkg from "./package.json" with { type: "json" };
-import { bootChunkGroups } from "./scripts/boot-chunk-groups";
-import { listFiles, pruneProductionIcons } from "./scripts/production-assets";
-import { createViteReactCompilerPlugin } from "./scripts/react-compiler-vite";
+import { bootChunkGroups } from "./scripts/boot-chunk-groups.ts";
+import { listFiles, pruneProductionIcons } from "./scripts/production-assets.ts";
+import { createViteReactCompilerPlugin } from "./scripts/react-compiler-vite.ts";
 
 const port = Number(process.env.PORT ?? 5733);
 const sourcemapEnv = process.env.FHRA_WEB_SOURCEMAP?.trim().toLowerCase();

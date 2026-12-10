@@ -51,7 +51,6 @@ import {
   WsComputerRpcGroup,
   WsDeviceRpcGroup,
   WsFeatureRpcGroup,
-  WsProjectAgentRpcGroup,
   WsRpcError,
   PullRequestsUnavailableError,
   type DeviceEvent,
@@ -97,33 +96,6 @@ import { TodoService } from "./todo/Services/TodoService";
 import { isServerBetaFeatureEnabled } from "./betaFeatureGate";
 import { readInlineVisual } from "./inlineVisualStore";
 import { INLINE_VISUALS_BETA_FEATURE } from "@fhra/shared/betaFeatures";
-import { ProjectAgentService } from "./projectAgent/Services/ProjectAgentService";
-import { isGroupCoordinatorHostProject } from "./projectAgent/groupCoordinatorHost";
-import {
-  GROUPS_BETA_ONLY_MESSAGE,
-  isGroupProjectCommand,
-  isServerGroupsEnabled,
-} from "./projectAgent/groupsBetaGate";
-import {
-  assertLibraryRootLocation,
-  createLibraryDirectory,
-  deleteLibraryEntry,
-  ensureLibraryRepo,
-  listLibraryEntries,
-  normalizeLibraryRelativePath,
-  renameLibraryEntry,
-  resolveLibraryRoot,
-} from "./projectAgent/libraryStore";
-import {
-  commitLibraryChange,
-  libraryHistory,
-  pushLibraryIfConfigured,
-  readLibraryPushStatus,
-  restoreLibraryEntry,
-  withLibraryQueue,
-  withLibraryRootLock,
-} from "./projectAgent/libraryGit";
-import { ProjectAgentRepository } from "./persistence/Services/ProjectAgentRepository";
 import { readProjectMemoryEntries } from "./projectMemory/store";
 import { authErrorResponse, makeEffectAuthRequest } from "./auth/effectHttp";
 import {
@@ -334,12 +306,11 @@ const MAX_DIAGNOSTIC_ARGS_CHARS = 500;
 const THREAD_DETAIL_SNAPSHOT_BOOTSTRAP_TIMEOUT_MS = 5_000;
 const THREAD_DETAIL_SNAPSHOT_BOOTSTRAP_POLL_MS = 100;
 
-// Optional device, computer, and project-agent link groups are served on the
+// Optional device and computer link groups are served on the
 // same socket: one connection, one admission middleware, one exhaustive
 // handler map.
 const AdmittedWsFeatureRpcGroup = WsFeatureRpcGroup.merge(WsDeviceRpcGroup)
   .merge(WsComputerRpcGroup)
-  .merge(WsProjectAgentRpcGroup)
   .middleware(WsRequestAdmissionMiddleware);
 
 // Relative subdirectories scaffolded under a freshly created chat container workspace root.
@@ -588,8 +559,6 @@ const makeWsRpcHandlersLayer = () =>
       const checkpointDiffQuery = yield* CheckpointDiffQuery;
       const automationService = yield* AutomationService;
       const todoService = yield* TodoService;
-      const projectAgentService = yield* ProjectAgentService;
-      const projectAgentRepository = yield* ProjectAgentRepository;
       const config = yield* ServerConfig;
       // Lazily load the editor language service chunk on first editorIntelligence RPC (~16 ms saved on boot).
       let editorLanguagesDisposed = false;
@@ -1430,81 +1399,6 @@ const makeWsRpcHandlersLayer = () =>
             ),
           );
 
-      // Resolves the caller's library root while enforcing the same
-      // group-container gate ProjectAgentService applies: the project must
-      // exist and be a group/studio container. The coordinator config is
-      // optional — the library works before setup and honors `libraryPath`
-      // overrides when configured.
-      const resolveGroupLibrary = (projectId: ProjectId) =>
-        Effect.gen(function* () {
-          if (!isServerGroupsEnabled()) {
-            return yield* new WsRpcError({ message: GROUPS_BETA_ONLY_MESSAGE });
-          }
-          const shell = yield* projectionReadModelQuery
-            .getProjectShellById(projectId)
-            .pipe(Effect.mapError(() => new WsRpcError({ message: "Failed to load project." })));
-          const allowed =
-            Option.isSome(shell) &&
-            isGroupCoordinatorHostProject({
-              kind: shell.value.kind,
-              workspaceRoot: shell.value.workspaceRoot,
-              groupsWorkspaceRoot: config.groupsWorkspaceRoot,
-              studioWorkspaceRoot: config.studioWorkspaceRoot,
-            });
-          if (!allowed) {
-            return yield* new WsRpcError({
-              message: "The hub library is only available on hub containers.",
-            });
-          }
-          const agentConfig = yield* projectAgentRepository
-            .getConfig(projectId)
-            .pipe(
-              Effect.mapError(
-                () => new WsRpcError({ message: "Failed to load project coordinator." }),
-              ),
-            )
-            .pipe(Effect.map(Option.getOrNull));
-          const root = yield* resolveLibraryRoot({
-            stateDir: config.stateDir,
-            projectId,
-            libraryPath: agentConfig?.libraryPath,
-          });
-          yield* assertLibraryRootLocation({
-            root,
-            stateDir: config.stateDir,
-            groupsWorkspaceRoot: config.groupsWorkspaceRoot,
-            studioWorkspaceRoot: config.studioWorkspaceRoot,
-            isCustomPath: agentConfig?.libraryPath !== undefined,
-            projectId,
-          });
-          return {
-            root,
-            agentConfig,
-            libraryIsManaged: agentConfig?.libraryPath === undefined,
-          };
-        });
-
-      // Push is detached from the request (still serialized on the library
-      // root): a dead or credential-prompting remote must not stall writes.
-      const pushGroupLibraryInBackground = (
-        root: string,
-        agentConfig: {
-          libraryRemoteUrl?: string | undefined;
-          libraryPushOnChange?: boolean | undefined;
-        } | null,
-      ) =>
-        Effect.forkDetach(
-          withLibraryQueue(
-            root,
-            pushLibraryIfConfigured({
-              git,
-              root,
-              libraryRemoteUrl: agentConfig?.libraryRemoteUrl,
-              libraryPushOnChange: agentConfig?.libraryPushOnChange,
-            }),
-          ),
-        );
-
       const requireLoopbackOwner = (message: string) =>
         Effect.gen(function* () {
           yield* requireWsOwnerSession;
@@ -1575,24 +1469,10 @@ const makeWsRpcHandlersLayer = () =>
               ) {
                 return yield* Effect.fail(new WsRpcError({ message: REMOTE_NATIVE_UNAVAILABLE }));
               }
-              // Refuse creating or re-kinding a Hub if the shared feature policy disables it.
-              if (!isServerGroupsEnabled() && isGroupProjectCommand(command)) {
-                return yield* Effect.fail(new WsRpcError({ message: GROUPS_BETA_ONLY_MESSAGE }));
-              }
               const { command: normalizedCommand, prepareWorkspaceRoot } =
                 yield* normalizeDispatchCommand({
                   command: withoutRemoteResumeComputerGrant(command, principal.ownerId),
                 });
-              // A paused/archived group's coordinator must not run turns —
-              // the picker filters them out, but the server enforces it.
-              if (
-                normalizedCommand.type === "thread.turn.start" ||
-                normalizedCommand.type === "thread.turn.resume"
-              ) {
-                yield* projectAgentService.assertGroupCoordinatorTurnAllowed({
-                  threadId: normalizedCommand.threadId,
-                });
-              }
               const result = yield* dispatchOrchestrationCommand(normalizedCommand);
               // Only scaffold managed workspace-root subdirectories (Inbox/Outbox/work/outputs)
               // AFTER the decider has accepted the command. A rejected dispatch (e.g. a
@@ -2885,6 +2765,22 @@ const makeWsRpcHandlersLayer = () =>
             }),
             "Failed to generate thread recap",
           ),
+        [WS_METHODS.serverGenerateText]: (input) =>
+          rpcEffect(
+            Effect.gen(function* () {
+              const settings = yield* serverSettings.getSettings;
+              const routing = resolveTextGenerationRouting(settings, input);
+              return yield* textGeneration.generateText({
+                cwd: input.cwd,
+                prompt: input.prompt,
+                ...(input.codexHomePath ? { codexHomePath: input.codexHomePath } : {}),
+                model: routing.model,
+                ...(routing.modelSelection ? { modelSelection: routing.modelSelection } : {}),
+                ...(routing.providerOptions ? { providerOptions: routing.providerOptions } : {}),
+              });
+            }),
+            "Failed to generate text",
+          ),
         // Thread-scoped like the other thread reads. The service derives the
         // conversation and provider settings from the supplied IDs.
         [WS_METHODS.serverGenerateComposerPrediction]: (input) =>
@@ -3150,16 +3046,6 @@ const makeWsRpcHandlersLayer = () =>
             automationService.resolveProposal(input),
             "Failed to resolve automation proposal",
           ),
-        [WS_METHODS.projectAgentGetOverview]: (input) =>
-          rpcEffect(
-            projectAgentService.getOverview(input, { kind: "user" }),
-            "Failed to load project overview",
-          ),
-        [WS_METHODS.projectAgentListSummaries]: (input) =>
-          rpcEffect(
-            projectAgentService.listSummaries(input, { kind: "user" }),
-            "Failed to list project agents",
-          ),
         [WS_METHODS.projectMemoryList]: (input) =>
           rpcEffect(
             Effect.gen(function* () {
@@ -3179,381 +3065,6 @@ const makeWsRpcHandlersLayer = () =>
               return { entries };
             }),
             "Failed to load project memory",
-          ),
-        [WS_METHODS.projectAgentConfigure]: (input) =>
-          // Library fields move real directories and remotes; only the owner
-          // session may change them. Other configure fields stay user-level.
-          (input.libraryPath !== undefined ||
-          input.libraryRemoteUrl !== undefined ||
-          input.libraryPushOnChange !== undefined
-            ? requireWsOwnerSession
-            : Effect.void
-          ).pipe(
-            Effect.andThen(
-              rpcEffect(
-                projectAgentService.configure(input, { kind: "user" }),
-                "Failed to configure project coordinator",
-              ),
-            ),
-          ),
-        [WS_METHODS.projectAgentLinkProject]: (input) =>
-          rpcEffect(
-            projectAgentService.linkProject(input, { kind: "user" }),
-            "Failed to link repository",
-          ),
-        [WS_METHODS.projectAgentUnlinkProject]: (input) =>
-          rpcEffect(
-            projectAgentService.unlinkProject(input, { kind: "user" }),
-            "Failed to unlink repository",
-          ),
-        [WS_METHODS.projectAgentPauseGroup]: (input) =>
-          requireWsOwnerSession.pipe(
-            Effect.andThen(
-              rpcEffect(
-                projectAgentService.pauseGroup(input, { kind: "user" }),
-                "Failed to pause hub",
-              ),
-            ),
-          ),
-        [WS_METHODS.projectAgentResumeGroup]: (input) =>
-          requireWsOwnerSession.pipe(
-            Effect.andThen(
-              rpcEffect(
-                projectAgentService.resumeGroup(input, { kind: "user" }),
-                "Failed to resume hub",
-              ),
-            ),
-          ),
-        [WS_METHODS.projectAgentArchiveGroup]: (input) =>
-          requireWsOwnerSession.pipe(
-            Effect.andThen(
-              rpcEffect(
-                projectAgentService.archiveGroup(input, { kind: "user" }),
-                "Failed to archive hub",
-              ),
-            ),
-          ),
-        [WS_METHODS.projectAgentUnarchiveGroup]: (input) =>
-          requireWsOwnerSession.pipe(
-            Effect.andThen(
-              rpcEffect(
-                projectAgentService.unarchiveGroup(input, { kind: "user" }),
-                "Failed to unarchive hub",
-              ),
-            ),
-          ),
-        [WS_METHODS.projectAgentRestartCoordinator]: (input) =>
-          requireWsOwnerSession.pipe(
-            Effect.andThen(
-              rpcEffect(
-                projectAgentService.restartCoordinator(input, { kind: "user" }),
-                "Failed to restart coordinator",
-              ),
-            ),
-          ),
-        [WS_METHODS.projectAgentDeleteGroup]: (input) =>
-          requireWsOwnerSession.pipe(
-            Effect.andThen(
-              rpcEffect(
-                projectAgentService.deleteGroup(input, { kind: "user" }),
-                "Failed to delete hub",
-              ),
-            ),
-          ),
-        [WS_METHODS.projectAgentStartGoal]: (input) =>
-          rpcEffect(
-            projectAgentService.startGoal(input, { kind: "user" }),
-            "Failed to start project goal",
-          ),
-        [WS_METHODS.projectAgentUpdateGoal]: (input) =>
-          rpcEffect(
-            projectAgentService.updateGoal(input, { kind: "user" }),
-            "Failed to update project goal",
-          ),
-        [WS_METHODS.projectAgentPauseGoal]: (input) =>
-          rpcEffect(
-            projectAgentService.pauseGoal(input, { kind: "user" }),
-            "Failed to pause project goal",
-          ),
-        [WS_METHODS.projectAgentResumeGoal]: (input) =>
-          rpcEffect(
-            projectAgentService.resumeGoal(input, { kind: "user" }),
-            "Failed to resume project goal",
-          ),
-        [WS_METHODS.projectAgentStopGoal]: (input) =>
-          rpcEffect(
-            projectAgentService.stopGoal(input, { kind: "user" }),
-            "Failed to stop project goal",
-          ),
-        [WS_METHODS.projectAgentListTasks]: (input) =>
-          rpcEffect(
-            projectAgentService.listTasks(input, { kind: "user" }),
-            "Failed to list project tasks",
-          ),
-        [WS_METHODS.projectAgentCreateTask]: (input) =>
-          rpcEffect(
-            projectAgentService.createTask(input, { kind: "user" }),
-            "Failed to create project task",
-          ),
-        [WS_METHODS.projectAgentUpdateTask]: (input) =>
-          rpcEffect(
-            projectAgentService.updateTask(input, { kind: "user" }),
-            "Failed to update project task",
-          ),
-        [WS_METHODS.projectAgentListEvidence]: (input) =>
-          rpcEffect(
-            projectAgentService.listEvidence(input, { kind: "user" }),
-            "Failed to list task evidence",
-          ),
-        [WS_METHODS.projectAgentListThreadIndex]: (input) =>
-          rpcEffect(
-            projectAgentService.listThreadIndex(input, { kind: "user" }),
-            "Failed to list project threads",
-          ),
-        [WS_METHODS.projectAgentExcludeThread]: (input) =>
-          rpcEffect(
-            projectAgentService.excludeThread(input, { kind: "user" }),
-            "Failed to update thread coverage",
-          ),
-        [WS_METHODS.projectAgentBackfillSummaries]: (input) =>
-          rpcEffect(
-            projectAgentService.backfillSummaries(input, { kind: "user" }),
-            "Failed to backfill project summaries",
-          ),
-        [WS_METHODS.projectAgentListActivity]: (input) =>
-          rpcEffect(
-            projectAgentService.listActivity(input, { kind: "user" }),
-            "Failed to list project activity",
-          ),
-        [WS_METHODS.projectAgentListDocuments]: (input) =>
-          rpcEffect(
-            projectAgentService.listDocuments(input, { kind: "user" }),
-            "Failed to list project documents",
-          ),
-        [WS_METHODS.projectAgentReadDocument]: (input) =>
-          rpcEffect(
-            projectAgentService.readDocument(input, { kind: "user" }),
-            "Failed to read project document",
-          ),
-        [WS_METHODS.projectAgentWriteDocument]: (input) =>
-          rpcEffect(
-            projectAgentService.writeDocument(input, { kind: "user" }),
-            "Failed to write project document",
-          ),
-        [WS_METHODS.projectAgentExportDocuments]: (input) =>
-          rpcEffect(
-            projectAgentService.exportDocuments(input, { kind: "user" }),
-            "Failed to export project documents",
-          ),
-        [WS_METHODS.projectAgentRefreshDigest]: (input) =>
-          rpcEffect(
-            projectAgentService.refreshDigest(input, { kind: "user" }),
-            "Failed to refresh project digest",
-          ),
-        [WS_METHODS.projectAgentLibraryList]: (input) =>
-          rpcEffect(
-            withLibraryRootLock(
-              input.projectId,
-              Effect.gen(function* () {
-                const { root, libraryIsManaged } = yield* resolveGroupLibrary(input.projectId);
-                const entries = yield* withLibraryQueue(
-                  root,
-                  Effect.gen(function* () {
-                    yield* ensureLibraryRepo(git, root, input.projectId, {
-                      isManaged: libraryIsManaged,
-                    });
-                    return yield* listLibraryEntries(root, input.relativePath);
-                  }),
-                );
-                return { root, entries };
-              }),
-            ),
-            "Failed to list the hub library",
-          ),
-        [WS_METHODS.projectAgentLibraryMkdir]: (input) =>
-          requireWsOwnerSession.pipe(
-            Effect.andThen(
-              rpcEffect(
-                withLibraryRootLock(
-                  input.projectId,
-                  Effect.gen(function* () {
-                    const { root, agentConfig, libraryIsManaged } = yield* resolveGroupLibrary(
-                      input.projectId,
-                    );
-                    return yield* withLibraryQueue(
-                      root,
-                      Effect.gen(function* () {
-                        yield* ensureLibraryRepo(git, root, input.projectId, {
-                          isManaged: libraryIsManaged,
-                        });
-                        yield* createLibraryDirectory(root, input.relativePath);
-                        const { commitSha } = yield* commitLibraryChange(
-                          git,
-                          root,
-                          `Create ${input.relativePath}`,
-                        );
-                        yield* pushGroupLibraryInBackground(root, agentConfig);
-                        return { commitSha };
-                      }),
-                    );
-                  }),
-                ),
-                "Failed to create the library folder",
-              ),
-            ),
-          ),
-        [WS_METHODS.projectAgentLibraryRename]: (input) =>
-          requireWsOwnerSession.pipe(
-            Effect.andThen(
-              rpcEffect(
-                withLibraryRootLock(
-                  input.projectId,
-                  Effect.gen(function* () {
-                    const { root, agentConfig, libraryIsManaged } = yield* resolveGroupLibrary(
-                      input.projectId,
-                    );
-                    return yield* withLibraryQueue(
-                      root,
-                      Effect.gen(function* () {
-                        yield* ensureLibraryRepo(git, root, input.projectId, {
-                          isManaged: libraryIsManaged,
-                        });
-                        yield* renameLibraryEntry(root, input.from, input.to);
-                        const { commitSha } = yield* commitLibraryChange(
-                          git,
-                          root,
-                          `Rename ${input.from} to ${input.to}`,
-                        );
-                        yield* pushGroupLibraryInBackground(root, agentConfig);
-                        return { commitSha };
-                      }),
-                    );
-                  }),
-                ),
-                "Failed to rename the library entry",
-              ),
-            ),
-          ),
-        [WS_METHODS.projectAgentLibraryDelete]: (input) =>
-          requireWsOwnerSession.pipe(
-            Effect.andThen(
-              rpcEffect(
-                withLibraryRootLock(
-                  input.projectId,
-                  Effect.gen(function* () {
-                    const { root, agentConfig, libraryIsManaged } = yield* resolveGroupLibrary(
-                      input.projectId,
-                    );
-                    return yield* withLibraryQueue(
-                      root,
-                      Effect.gen(function* () {
-                        yield* ensureLibraryRepo(git, root, input.projectId, {
-                          isManaged: libraryIsManaged,
-                        });
-                        yield* deleteLibraryEntry(root, input.relativePath);
-                        const { commitSha } = yield* commitLibraryChange(
-                          git,
-                          root,
-                          `Delete ${input.relativePath}`,
-                        );
-                        yield* pushGroupLibraryInBackground(root, agentConfig);
-                        return { commitSha };
-                      }),
-                    );
-                  }),
-                ),
-                "Failed to delete the library entry",
-              ),
-            ),
-          ),
-        [WS_METHODS.projectAgentLibraryHistory]: (input) =>
-          rpcEffect(
-            withLibraryRootLock(
-              input.projectId,
-              Effect.gen(function* () {
-                const { root, libraryIsManaged } = yield* resolveGroupLibrary(input.projectId);
-                const commits = yield* withLibraryQueue(
-                  root,
-                  Effect.gen(function* () {
-                    yield* ensureLibraryRepo(git, root, input.projectId, {
-                      isManaged: libraryIsManaged,
-                    });
-                    const relativePath =
-                      input.relativePath === undefined
-                        ? undefined
-                        : yield* normalizeLibraryRelativePath(input.relativePath);
-                    return yield* libraryHistory(git, root, relativePath);
-                  }),
-                );
-                return { root, commits };
-              }),
-            ),
-            "Failed to load library history",
-          ),
-        [WS_METHODS.projectAgentLibraryRestore]: (input) =>
-          requireWsOwnerSession.pipe(
-            Effect.andThen(
-              rpcEffect(
-                withLibraryRootLock(
-                  input.projectId,
-                  Effect.gen(function* () {
-                    const { root, agentConfig, libraryIsManaged } = yield* resolveGroupLibrary(
-                      input.projectId,
-                    );
-                    return yield* withLibraryQueue(
-                      root,
-                      Effect.gen(function* () {
-                        yield* ensureLibraryRepo(git, root, input.projectId, {
-                          isManaged: libraryIsManaged,
-                        });
-                        const relativePath = yield* normalizeLibraryRelativePath(
-                          input.relativePath,
-                        );
-                        const result = yield* restoreLibraryEntry(
-                          git,
-                          root,
-                          relativePath,
-                          input.sha,
-                        );
-                        yield* pushGroupLibraryInBackground(root, agentConfig);
-                        return result;
-                      }),
-                    );
-                  }),
-                ),
-                "Failed to restore the library entry",
-              ),
-            ),
-          ),
-        [WS_METHODS.projectAgentLibraryStatus]: (input) =>
-          rpcEffect(
-            withLibraryRootLock(
-              input.projectId,
-              Effect.gen(function* () {
-                const { root, agentConfig } = yield* resolveGroupLibrary(input.projectId);
-                const pushStatus = yield* readLibraryPushStatus(root);
-                return {
-                  root,
-                  remoteConfigured: typeof agentConfig?.libraryRemoteUrl === "string",
-                  lastPushAt: pushStatus.lastPushAt,
-                  lastPushError: pushStatus.lastPushError,
-                };
-              }),
-            ),
-            "Failed to load library status",
-          ),
-        [WS_METHODS.projectAgentResolveWorker]: (input) =>
-          rpcEffect(
-            projectAgentService.resolveWorkerAlert(input, { kind: "user" }),
-            "Failed to resolve worker alert",
-          ),
-        [WS_METHODS.subscribeProjectAgentEvents]: (input, { clientId }) =>
-          streamAdmission.guard(
-            clientId,
-            { key: `projectAgent.events:${input.projectId}` },
-            projectAgentService
-              .streamEvents(input)
-              .pipe(Stream.mapError((cause) => toWsRpcError(cause, "Project event stream failed"))),
           ),
         [WS_METHODS.subscribeAutomationEvents]: (_, { clientId }) =>
           streamAdmission.guard(

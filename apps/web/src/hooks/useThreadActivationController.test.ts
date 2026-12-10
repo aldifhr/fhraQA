@@ -267,7 +267,7 @@ describe("activateThreadFromSidebarIntent", () => {
 
     activateThreadFromSidebarIntent(input, THREAD_C);
 
-    expect(input.openTerminalThreadPage).toHaveBeenCalledWith(THREAD_C);
+    expect(input.openTerminalThreadPage).toHaveBeenCalledWith(THREAD_C, { terminalOnly: true });
     expect(input.openChatThreadPage).not.toHaveBeenCalled();
     expect(getFirstNavigateArgs(input).params).toEqual({ chatId: THREAD_C });
   });

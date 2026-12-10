@@ -38,13 +38,13 @@ const SplitChatSurface = lazy(() =>
 export function ChatThreadRouteView({
   threadId,
   search,
-  // A deleted thread's route falls back to Home by default; a hub's coordinator
-  // chat instead lands back on the Hubs list its parent route owns.
+  // A deleted thread's route falls back to Home; a hub's coordinator chat is no
+  // different now that the Hubs list lives in the sidebar.
   missingThreadFallbackTo = "/",
 }: {
   readonly threadId: ThreadId;
   readonly search: DiffRouteSearch;
-  readonly missingThreadFallbackTo?: "/" | "/hubs";
+  readonly missingThreadFallbackTo?: "/";
 }) {
   const threadsHydrated = useStore((store) => store.threadsHydrated);
   const hasKnownServerThreads = useStore((store) => (store.threadIds?.length ?? 0) > 0);

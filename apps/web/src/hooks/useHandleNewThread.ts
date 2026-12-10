@@ -26,10 +26,6 @@ import {
   useComposerDraftStore,
 } from "../composerDraftStore";
 import {
-  applyGroupWorkerRoutingDefaults,
-  resolveGroupContainerThreadDefaults,
-} from "../lib/groupWorkerRouting";
-import {
   findProviderStatus,
   findUsableProviderStatus,
   isProviderUsable,
@@ -110,11 +106,6 @@ const restoreComposerDraft = (threadId: ThreadId, draftState: ComposerThreadDraf
   });
 };
 
-// Coordinator hand-off threads never mint through this hook, so every caller
-// here is a user-initiated surface: a fresh chat draft minted inside a group
-// container seeds from the group's workerRouting via the same helper the
-// Groups new-chat path uses. Stored/route reuse paths keep the user's
-// existing selections.
 export function useHandleNewThread() {
   const { t } = useTranslation();
 
@@ -469,10 +460,6 @@ export function useHandleNewThread() {
         defaultEnvMode,
         defaultRuntimeMode: resolveNewThreadRuntimeMode(),
       });
-      const containerDefaults = await resolveGroupContainerThreadDefaults({
-        projectId,
-        entryPoint,
-      });
       const committed = await stageDraftNavigation({
         signal: navigationSignal,
         // Keep the previous routed draft alive while the destination loads. Replacing the
@@ -483,13 +470,6 @@ export function useHandleNewThread() {
           // Seed the draft from the sticky (last-used) selection so a new chat
           // reopens with the model and options used most recently.
           applyUsableStickyState(threadId);
-          if (containerDefaults) {
-            applyGroupWorkerRoutingDefaults({
-              threadId,
-              defaults: containerDefaults,
-              providerStatuses: providerStatusesReconciled ? providerStatuses : [],
-            });
-          }
           applyProviderOverride(threadId);
         },
         // Mark the draft-landing navigation as a transition so the new route

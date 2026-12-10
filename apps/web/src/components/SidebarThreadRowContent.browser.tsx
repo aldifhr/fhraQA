@@ -95,6 +95,24 @@ describe("SidebarThreadRowContent", () => {
     expect(screen.container.querySelector('[data-slot="thread-provider-icon"]')).toBeNull();
   });
 
+  it("stacks the project · computer line under the title with the time at its end", async () => {
+    const screen = await render(
+      <SidebarThreadRowContent
+        thread={makeThread()}
+        terminalEntryPoint={false}
+        terminalStatus={null}
+        terminalCount={0}
+        isActive={false}
+        variant="standard"
+        metaLine="fhra · This computer"
+        timeLabel="5m"
+      />,
+    );
+
+    await expect.element(screen.getByText("fhra · This computer")).toBeVisible();
+    await expect.element(screen.getByText("5m")).toBeVisible();
+  });
+
   it("render each thread's own provider glyph instead of one shared default", async () => {
     const screen = await render(
       <>

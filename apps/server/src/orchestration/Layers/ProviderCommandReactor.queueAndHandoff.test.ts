@@ -28,7 +28,6 @@ import {
 import { PersistenceSqlError } from "../../persistence/Errors.ts";
 import { PROVIDER_COMMAND_REACTOR_CONSUMER } from "../../persistence/Services/OrchestrationEventDeliveries.ts";
 import { type ProviderRuntimeSessionStopTarget } from "../../provider/Services/ProviderService.ts";
-import * as groupsBetaGate from "../../projectAgent/groupsBetaGate.ts";
 import { OrchestrationCommandInvariantError, ProviderDeliveryRecoveryError } from "../Errors.ts";
 import { PROVIDER_DEBUG_MODE_PROMPT_PREFIX } from "../../provider/debugMode.ts";
 import {
@@ -2824,113 +2823,6 @@ describe("ProviderCommandReactor", () => {
     await waitFor(() => harness.sendTurn.mock.calls.length === 2);
     expect(harness.startSession.mock.calls.length).toBe(1);
     expect(harness.stopSession.mock.calls.length).toBe(0);
-  });
-
-  it.each([
-    {
-      coordinatorThreadIds: ["thread-1"] as readonly string[],
-      coordinatorConfigState: undefined,
-      label: "active",
-      expected: true,
-    },
-    {
-      coordinatorThreadIds: ["thread-1"] as readonly string[],
-      coordinatorConfigState: undefined,
-      label: "Stable saved coordinator",
-      groupsEnabled: false,
-      expected: false,
-    },
-    {
-      coordinatorThreadIds: ["thread-1"] as readonly string[],
-      coordinatorConfigState: { pausedAt: new Date(0).toISOString() },
-      label: "paused",
-      expected: false,
-    },
-    {
-      coordinatorThreadIds: ["thread-1"] as readonly string[],
-      coordinatorConfigState: { archivedAt: new Date(0).toISOString() },
-      label: "archived",
-      expected: false,
-    },
-    {
-      coordinatorThreadIds: ["thread-1"] as readonly string[],
-      coordinatorConfigState: { enabled: false },
-      label: "disabled",
-      expected: false,
-    },
-    {
-      coordinatorThreadIds: [] as readonly string[],
-      coordinatorConfigState: undefined,
-      label: "non-coordinator",
-      expected: false,
-    },
-  ])(
-    "pre-approves Fhra group tools only for an active coordinator session ($label: $expected)",
-    async ({ coordinatorThreadIds, coordinatorConfigState, label, expected, groupsEnabled }) => {
-      vi.spyOn(groupsBetaGate, "isServerGroupsEnabled").mockReturnValue(groupsEnabled ?? true);
-      const harness = await createHarness({ coordinatorThreadIds, coordinatorConfigState });
-      const now = new Date().toISOString();
-
-      await dispatchHarnessUserTurn(harness, {
-        commandId: `cmd-turn-start-autoapprove-${label}`,
-        messageId: `user-message-autoapprove-${label}`,
-        text: "delegate this",
-        createdAt: now,
-      });
-
-      await waitFor(() => harness.startSession.mock.calls.length === 1);
-      await waitFor(() => harness.sendTurn.mock.calls.length === 1);
-      const startInput = harness.startSession.mock.calls[0]?.[1];
-      if (expected) {
-        expect(startInput).toMatchObject({ autoApproveFhraTools: true });
-      } else {
-        expect(startInput).not.toHaveProperty("autoApproveFhraTools");
-      }
-      // File edits and shell still ask: the flag must never widen into
-      // blanket approval, so it travels as a dedicated start option and not
-      // through the runtime mode.
-      expect(startInput).toMatchObject({ runtimeMode: "approval-required" });
-    },
-  );
-
-  it("restarts a live coordinator session when the group loses the flag", async () => {
-    const coordinatorConfigState: {
-      enabled?: boolean;
-      pausedAt?: string | null;
-      archivedAt?: string | null;
-    } = {};
-    const harness = await createHarness({
-      coordinatorThreadIds: ["thread-1"],
-      coordinatorConfigState,
-    });
-    const now = new Date().toISOString();
-
-    await dispatchHarnessUserTurn(harness, {
-      commandId: "cmd-turn-start-flag-1",
-      messageId: "user-message-flag-1",
-      text: "first turn",
-      createdAt: now,
-    });
-    await waitFor(() => harness.startSession.mock.calls.length === 1);
-    await waitFor(() => harness.sendTurn.mock.calls.length === 1);
-    expect(harness.startSession.mock.calls[0]?.[1]).toMatchObject({
-      autoApproveFhraTools: true,
-    });
-
-    // The group is paused between turns: the running session was provisioned
-    // with the flag, so the next turn must restart it rather than keep a
-    // runtime that silently still pre-approves the Fhra tools.
-    coordinatorConfigState.pausedAt = new Date(0).toISOString();
-    await dispatchHarnessUserTurn(harness, {
-      commandId: "cmd-turn-start-flag-2",
-      messageId: "user-message-flag-2",
-      text: "second turn",
-      createdAt: now,
-    });
-
-    await waitFor(() => harness.startSession.mock.calls.length === 2);
-    await waitFor(() => harness.sendTurn.mock.calls.length === 2);
-    expect(harness.startSession.mock.calls[1]?.[1]).not.toHaveProperty("autoApproveFhraTools");
   });
 
   it.each([

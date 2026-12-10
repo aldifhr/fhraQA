@@ -5,14 +5,15 @@
 // Depends on: dayGreeting's phase hook, the shared icon set, and the chat locale.
 
 import type { CSSProperties, ComponentType, SVGProps } from "react";
+import { IconMoonStars, IconSunHigh, IconSunrise } from "@tabler/icons-react";
 
 import { useTranslation } from "~/i18n";
-import { MoonIcon, SunIcon } from "~/lib/icons";
 
 import { useDayGreetingPhase, type DayGreetingPhase } from "./dayGreeting";
 
 const GREETING_KEY: Record<DayGreetingPhase, string> = {
   morning: "chat:emptyLandingGreeting_morning",
+  afternoon: "chat:emptyLandingGreeting_afternoon",
   evening: "chat:emptyLandingGreeting_evening",
 };
 
@@ -20,14 +21,16 @@ const GREETING_KEY: Record<DayGreetingPhase, string> = {
 // because the label stays on the muted foreground token and only the mark takes the hue.
 const PHASE_INK: Record<DayGreetingPhase, string> = {
   morning: "var(--color-amber-500)",
+  afternoon: "var(--color-orange-500)",
   evening: "var(--color-indigo-400)",
 };
 
 type GreetingIcon = ComponentType<SVGProps<SVGSVGElement> & { size?: number | string }>;
 
 const PHASE_ICON: Record<DayGreetingPhase, GreetingIcon> = {
-  morning: SunIcon as GreetingIcon,
-  evening: MoonIcon as GreetingIcon,
+  morning: IconSunrise as GreetingIcon,
+  afternoon: IconSunHigh as GreetingIcon,
+  evening: IconMoonStars as GreetingIcon,
 };
 
 export function EmptyLandingGreeting() {

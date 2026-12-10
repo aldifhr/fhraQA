@@ -1,14 +1,11 @@
 // FILE: startContainerChat.ts
 // Purpose: Shared "resolve the container project, then open a thread inside it" flow
-//          used by the home-chat and Groups new-chat hooks.
+//          used by the home-chat new-chat hook.
 // Layer: Web orchestration helper
-// Exports: Container-chat startup plus segment-aware fresh-chat dispatch.
+// Exports: Container-chat startup plus fresh-chat dispatch.
 
 import type { ModelSelection, ProjectId, ProviderStartOptions, ThreadId } from "@fhra/contracts";
-import type { Project } from "../types";
 import { useComposerDraftStore } from "../composerDraftStore";
-import { isGroupContainerProject } from "./groupProjects";
-import type { ServerWorkspacePaths } from "./serverWorkspacePaths";
 import type { NewThreadOptions } from "./threadBootstrap";
 import type { NewThreadNavigationOptions } from "../hooks/useHandleNewThread";
 
@@ -23,23 +20,14 @@ export type StartContainerChatResult =
 
 type StartFreshContainerChat = (options?: { fresh?: boolean }) => Promise<StartContainerChatResult>;
 
-/**
- * Starts a fresh chat in the surface that owns the active project. Thread routes are shared by
- * Projects and Groups, so callers cannot infer the surface from the URL alone.
- */
+/** Starts a fresh chat on the active surface. */
 export function startFreshChatForActiveSurface(input: {
-  readonly activeProject: Pick<Project, "cwd" | "kind"> | null;
-  readonly isGroupsRoute: boolean;
-  readonly paths: ServerWorkspacePaths;
   readonly handleNewChat: StartFreshContainerChat;
-  readonly handleNewGroupChat: StartFreshContainerChat;
 }): Promise<StartContainerChatResult> {
-  const isGroup = input.isGroupsRoute || isGroupContainerProject(input.activeProject, input.paths);
-  const handler = isGroup ? input.handleNewGroupChat : input.handleNewChat;
-  // Groups always mints a fresh draft; home chat reuses the stored draft thread
-  // when one exists (so a draft typed in a new chat survives switching threads),
-  // falling back to a fresh draft only when there is nothing to resume.
-  return isGroup ? handler({ fresh: true }) : handler();
+  // Home chat reuses the stored draft thread when one exists (so a draft typed
+  // in a new chat survives switching threads), falling back to a fresh draft
+  // only when there is nothing to resume.
+  return input.handleNewChat();
 }
 
 /**

@@ -54,7 +54,6 @@ import { ProviderRuntimeEventRepositoryLive } from "../src/persistence/Layers/Pr
 import { ServerSettingsService } from "../src/serverSettings.ts";
 import { ServerSecretStore } from "../src/auth/Services/ServerSecretStore.ts";
 import { CheckpointReactorLive } from "../src/orchestration/Layers/CheckpointReactor.ts";
-import { HubOutputReactorLive } from "../src/orchestration/Layers/HubOutputReactor.ts";
 import { OrchestrationEngineLive } from "../src/orchestration/Layers/OrchestrationEngine.ts";
 import { OrchestrationProjectionPipelineLive } from "../src/orchestration/Layers/ProjectionPipeline.ts";
 import { OrchestrationProjectionSnapshotQueryLive } from "../src/orchestration/Layers/ProjectionSnapshotQuery.ts";
@@ -332,9 +331,6 @@ export const makeOrchestrationIntegrationHarness = (
     const textGenerationLayer = Layer.succeed(TextGeneration, {
       generateBranchName: () => Effect.succeed({ branch: null }),
     } as unknown as TextGenerationShape);
-    const hubOutputReactorLayer = HubOutputReactorLive.pipe(
-      Layer.provideMerge(runtimeServicesLayer),
-    );
     const providerHealthLayer = Layer.succeed(ProviderHealth, {
       getStatuses: Effect.succeed([]),
       refresh: Effect.succeed([]),
@@ -351,7 +347,6 @@ export const makeOrchestrationIntegrationHarness = (
       Layer.provide(providerDiscoveryLayer),
       Layer.provideMerge(runtimeServicesLayer),
       Layer.provideMerge(providerHealthLayer),
-      Layer.provideMerge(hubOutputReactorLayer),
       Layer.provideMerge(gitCoreLayer),
       Layer.provideMerge(textGenerationLayer),
       Layer.provideMerge(settingsLayer),
@@ -368,7 +363,6 @@ export const makeOrchestrationIntegrationHarness = (
       Layer.provideMerge(runtimeIngestionLayer),
       Layer.provideMerge(providerCommandReactorLayer),
       Layer.provideMerge(checkpointReactorLayer),
-      Layer.provideMerge(hubOutputReactorLayer),
       Layer.provideMerge(threadGitMetadataReactorLayer),
     );
     const layer = makeProviderRuntimeReconcilerLive(options?.runtimeReconcilerOptions).pipe(

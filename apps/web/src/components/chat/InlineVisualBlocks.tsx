@@ -12,11 +12,13 @@ import {
   type InlineVisualLeafBlock,
   type ThreadId,
 } from "@fhra/contracts";
-import { INLINE_VISUAL_SERIES_COLORS } from "@fhra/shared/inlineVisual";
+import { buildInlineVisualDocument, INLINE_VISUAL_SERIES_COLORS } from "@fhra/shared/inlineVisual";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo, useRef, type CSSProperties, type ReactNode } from "react";
 
 import { useTheme } from "~/hooks/useTheme";
+import { useInlineVisualTheme } from "~/hooks/useInlineVisualTheme";
+import { isDesktopPresentation } from "~/lib/hosts/workspacePresentation";
 import {
   ArrowDownIcon,
   ArrowUpIcon,
@@ -538,6 +540,7 @@ function DesignOptionsBlock({
   readonly onSendChoice: ((message: string) => void) | undefined;
 }) {
   const { t } = useTranslation();
+  const visualTheme = useInlineVisualTheme();
 
   const [chosen, setChosen] = useInlineVisualState<number | null>(stateKey, null);
   // A selection is consumed synchronously before React commits its disabled state.
@@ -574,7 +577,22 @@ function DesignOptionsBlock({
                 disabled && !selected && "opacity-60",
               )}
             >
-              <DesignOptionPreview layout={option.layout} highlighted={option.highlight ?? false} />
+              {option.previewHtml && isDesktopPresentation ? (
+                <iframe
+                  title={`${option.label}: ${option.title}`}
+                  srcDoc={buildInlineVisualDocument(option.previewHtml, visualTheme)}
+                  sandbox="allow-scripts allow-forms"
+                  referrerPolicy="no-referrer"
+                  tabIndex={-1}
+                  aria-hidden
+                  className="pointer-events-none block aspect-[16/10] w-full rounded-lg border-0 bg-background"
+                />
+              ) : (
+                <DesignOptionPreview
+                  layout={option.layout ?? "centered"}
+                  highlighted={option.highlight ?? false}
+                />
+              )}
               <div className="flex min-w-0 items-center gap-1.5 px-0.5">
                 <span className="shrink-0 rounded-md border border-[var(--rule)] bg-[var(--background)] px-1.5 py-px font-mono text-chat-sm text-muted-foreground">
                   {option.label}
