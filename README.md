@@ -1,109 +1,141 @@
 <div align="center">
-  <h1>Fhra</h1>
-  <p><strong>A focused workspace for coding agents.</strong><br>
-  Projects, provider sessions, execution surfaces, and review tools in one local-first desktop application.</p>
+  <h1>FhraQA</h1>
+  <p><strong>An AI QA workspace for browser-driven testing.</strong><br>
+  Explore a live app, report real defects with evidence, and keep verified flows as regression tests — from one local-first desktop application.</p>
   <p>
-    <a href="https://github.com/aldifhr/fhra/releases/latest">Download</a>
+    <a href="https://github.com/aldifhr/fhraQA/releases/latest">Download</a>
     &nbsp;·&nbsp;
     <a href="./docs/README.md">Documentation</a>
     &nbsp;·&nbsp;
-    <a href="./docs/external-mcp.md">MCP integration</a>
+    <a href="./QA-PLAYBOOK.md">QA playbook</a>
     &nbsp;·&nbsp;
-    <a href="https://github.com/aldifhr/fhra/issues/new/choose">Report an issue</a>
+    <a href="https://github.com/aldifhr/fhraQA/issues/new/choose">Report an issue</a>
   </p>
 </div>
 
 <details open>
   <summary><strong>Table of contents</strong></summary>
 
-| Workspace layer      | Responsibility                                                |
-| -------------------- | ------------------------------------------------------------- |
-| **Project**          | Repository context, settings, and related work.               |
-| **Thread**           | Task-specific conversation, state, files, and history.        |
-| **Provider session** | The authenticated coding-agent runtime executing the task.    |
-| **Workspace tools**  | Changes, terminal, browser, files, editor, previews, and Git. |
+- [How FhraQA is organized](#how-fhraqa-is-organized)
+- [Capabilities](#capabilities)
+- [QA workflow](#qa-workflow)
+- [Installation](#installation)
+- [Contributing](#contributing)
+- [License](#license)
+
+</details>
 
 > [!NOTE]
-> Fhra is early-stage software. APIs and interface details remain under active development.
+> FhraQA is early-stage software. APIs and interface details remain under active development.
+
+## How FhraQA is organized
+
+| Layer                | Responsibility                                                         |
+| -------------------- | ---------------------------------------------------------------------- |
+| **Project**          | The target repository or app under test, its context, and settings.    |
+| **QA thread**        | One testing assignment: the prompt, transcript, findings, and history. |
+| **Provider session** | The authenticated agent runtime that drives the browser and tools.     |
+| **Workspace tools**  | Browser, terminal, changes, files, editor, previews, and Git.          |
+
+FhraQA always runs in QA posture. New threads start in `approval-required`, and full access is
+not available. The agent reads code, runs checks, drives the integrated browser, and writes
+reports; it changes application source only when fixing is in scope.
 
 ## Capabilities
 
-### 1. Projects, threads, and context
+### 1. Exploratory QA sessions
 
-Organize work around projects and threads. Projects define the workspace; threads preserve the task-specific conversation, state, files, and history.
+Give the agent a URL, a build, or a flow to investigate. It plans the highest-risk paths —
+authentication, money, data loss, permissions — and drives the target in the integrated
+browser instead of generating throwaway Playwright scripts.
 
-- Project-aware navigation and conversations
-- Provider and model selection per task
-- Thread history, status, recaps, and notes
-- Search and quick access across active work
+- Browser navigation, clicks, typing, snapshots, screenshots, console and network logs
+- Each browser action appears as its own row in the transcript
+- Stable `BUG-<area>-<n>` reports, or an explicit "No findings" result
 
-### 2. Integrated workspace tools
+### 2. Findings and evidence
 
-The tools surrounding an agent session remain available from the same task surface, keeping execution and review connected.
+The Bugs panel collects defect reports from the session so they survive scrolling and review.
 
-| Surface            | Purpose                                                                                           |
-| ------------------ | ------------------------------------------------------------------------------------------------- |
-| **Changes**        | Inspect diffs, changed files, and review state.                                                   |
-| **Terminal**       | Run commands in the project environment.                                                          |
-| **Browser**        | Keep local previews next to the thread and let agents use semantic or page-declared WebMCP tools. |
-| **Files / Editor** | Browse, inspect, and edit project files in context.                                               |
-| **Git**            | Work with branches, commits, pushes, and pull requests.                                           |
+| Field           | Purpose                                                   |
+| --------------- | --------------------------------------------------------- |
+| **Severity**    | Critical, High, Medium, or Low.                           |
+| **Environment** | Target URL, browser or runtime, and date.                 |
+| **Steps**       | Reproduction steps a second person can follow.            |
+| **Expected**    | Observable behavior that should happen.                   |
+| **Actual**      | Observable behavior that did happen.                      |
+| **Evidence**    | Screenshot, log, trace, command output, or artifact path. |
 
-### 3. Split views and previews
+The **Findings** view aggregates reports across sessions, with search and triage filters.
 
-Keep an active conversation alongside the surface it is changing. Split views, browser previews, and device previews make the result part of the working context.
+### 3. Regression tests and schedules
 
-### 4. Provider-native integrations
+When a flow is approved, turn it into a durable check: a Playwright spec for UI, a `node:test`
+case for API, a k6 scenario for load, or a manual case when it needs human judgment. Run saved
+checks on demand or on a schedule, and keep each run attached to its result and evidence.
 
-Fhra connects to coding-agent runtimes that are installed and authenticated locally. The current development build includes the following integrations:
+### 4. Integrated workspace tools
 
-| Runtime              | Local integration                                                |
-| -------------------- | ---------------------------------------------------------------- |
-| **Codex**            | Codex CLI / app-server                                           |
-| **Claude**           | Claude Code                                                      |
-| **Cursor**           | Cursor agent runtime                                             |
-| **Antigravity**      | Antigravity CLI                                                  |
-| **Grok**             | Grok Build                                                       |
-| **Droid**            | Factory Droid                                                    |
-| **OpenCode**         | OpenCode and its configured model providers                      |
-| **Pi**               | Pi and its configured model providers                            |
-| **Devin**            | Devin CLI                                                        |
-| **Custom endpoints** | Settings → Providers → Custom providers; Fhra runs the turn loop |
+The tools surrounding a QA session stay on the same task surface, so exploration and review
+remain connected.
 
-### 5. Isolated parallel work
+| Surface            | Purpose                                                                   |
+| ------------------ | ------------------------------------------------------------------------- |
+| **Browser**        | Drive and observe the app under test, with screenshots and logs as proof. |
+| **Changes**        | Inspect diffs and review state when a fix is in scope.                    |
+| **Terminal**       | Run commands, tests, and inspection tools in the project environment.     |
+| **Files / Editor** | Read the target's source, configs, and existing tests in context.         |
+| **Git**            | Work with branches, commits, pushes, and pull requests when asked.        |
 
-Managed worktrees provide a boundary for parallel changes. Handoffs preserve project context when a task needs to continue with another provider or toolchain.
+### 5. Provider-native integrations
 
-- Run work in a local checkout or an isolated managed worktree
-- Keep parallel threads from modifying the same checkout unintentionally
-- Hand off a task without losing its project context
+FhraQA connects to agent runtimes that are installed and authenticated locally. The current
+development build includes the following integrations:
+
+| Runtime              | Local integration                                                  |
+| -------------------- | ------------------------------------------------------------------ |
+| **Codex**            | Codex CLI / app-server                                             |
+| **Claude**           | Claude Code                                                        |
+| **Cursor**           | Cursor agent runtime                                               |
+| **Antigravity**      | Antigravity CLI                                                    |
+| **Grok**             | Grok Build                                                         |
+| **Droid**            | Factory Droid                                                      |
+| **OpenCode**         | OpenCode and its configured model providers                        |
+| **Pi**               | Pi and its configured model providers                              |
+| **Devin**            | Devin CLI                                                          |
+| **Custom endpoints** | Settings → Providers → Custom providers; FhraQA runs the turn loop |
+
+### 6. Isolated parallel work
+
+Managed worktrees keep parallel sessions from modifying the same checkout, and handoffs
+preserve project context when a task moves to another provider or toolchain.
+
+- Run a session in a local checkout or an isolated managed worktree
+- Keep parallel threads from touching the same files unintentionally
+- Hand off a task without losing its context
 - Review the resulting diff before it leaves the workspace
 
-### 6. Automations and external MCP
+### 7. Local-first shell
 
-Automations support recurring agent runs and keep their outcomes attached to projects and threads. External MCP integrations provide scoped, user-approved access for other local clients.
+Projects, transcripts, findings, provider credentials, and settings stay on the machine.
+The shell supports light and dark themes, typography controls, density preferences, and
+workspace settings.
 
-See [External MCP integrations](./docs/external-mcp.md) for setup, pairing, project access, and permission boundaries.
+## QA workflow
 
-### 7. Appearance and workspace preferences
+1. **Explore** — pick the highest-risk flows and drive the app in the integrated browser.
+2. **Report** — file each defect with reproduction steps, expected vs. actual, and evidence.
+3. **Save** — turn an approved flow into a regression test.
+4. **Run** — execute saved tests on demand, per pull request, or on a schedule.
 
-Configure the shell to match the way you work with light and dark themes, typography controls, density preferences, and workspace settings.
-
-### Additional capabilities
-
-| Workflow          | Included surfaces                                               |
-| ----------------- | --------------------------------------------------------------- |
-| **Workspace**     | Local projects, chats, history, and multiple provider runtimes. |
-| **Execution**     | Terminals, browser previews, files, and editor.                 |
-| **Delivery**      | Diffs, Git actions, managed worktrees, and pull requests.       |
-| **Orchestration** | Provider handoffs, automations, and scoped external MCP.        |
-| **Development**   | Desktop shell plus focused server and web modes.                |
+Read [QA-PLAYBOOK.md](./QA-PLAYBOOK.md) for the full operating rules, input contract, test
+design standard, evidence requirements, and bug report format.
 
 ## Installation
 
 ### Desktop application
 
-Download the latest build from [GitHub Releases](https://github.com/aldifhr/fhra/releases).
+Download the latest build from [GitHub Releases](https://github.com/aldifhr/fhraQA/releases).
 
 Current native release targets are Windows x64, macOS Intel, macOS Apple Silicon, and Linux x64.
 
@@ -111,39 +143,34 @@ Workspace Git features require [Git 2.29 or newer](https://github.com/git/git/bl
 
 ### Provider setup
 
-Fhra uses the provider installations and subscriptions already configured on the local machine. Install and authenticate the runtime you intend to use before starting a session. For Codex sessions, follow the [Codex CLI setup](https://github.com/openai/codex).
+FhraQA uses the provider installations and subscriptions already configured on the local
+machine. Install and authenticate the runtime you intend to use before starting a session.
+For Codex sessions, follow the [Codex CLI setup](https://github.com/openai/codex).
 
 ### Run from source
 
 The development checkout uses [Bun 1.4.5](https://bun.sh/) and [Node.js 24.13.1](https://nodejs.org/).
 
 ```console
-git clone https://github.com/aldifhr/fhra.git
-cd fhra
+git clone https://github.com/aldifhr/fhraQA.git
+cd fhraQA
 bun install
 bun run dev
 ```
 
-`bun run typecheck` checks all seven workspaces with TypeScript 7 and the native
-Effect checker. CI and each workspace's `typecheck` script use the same compiler.
-`bun run typecheck:native` remains an alias for the default check.
-
-The native Effect checker does not enforce every legacy rule: in particular,
-`importFromBarrel` errors are currently missed. `bun run typecheck:legacy` keeps
-the TypeScript 5 check available for explicit comparisons; it is not run by CI.
-The existing compiler also remains installed for build and declaration tools
-that require its JavaScript API. Native and legacy checks use separate caches.
-
-Use these named scripts rather than a bare `tsc`, whose version depends on the
-current directory. Normal installation patches the native compiler for Effect;
-the root `typecheck` command also ensures that patch is applied before checking.
+`bun run typecheck` checks all workspaces with TypeScript 7 and the native Effect checker.
+CI and each workspace's `typecheck` script use the same compiler. Use the named scripts rather
+than a bare `tsc`, whose version depends on the current directory.
 
 ## Contributing
 
-Bug fixes, reliability improvements, performance work, documentation, and maintenance changes are welcome.
+Bug reports, reliability improvements, performance work, documentation, and maintenance
+changes are welcome.
 
-Read [CONTRIBUTING.md](./CONTRIBUTING.md) before opening a pull request. For a reproducible problem, [open an issue](https://github.com/aldifhr/fhra/issues/new/choose) with the Fhra version, operating system, runtime, and relevant logs.
+Read [CONTRIBUTING.md](./CONTRIBUTING.md) before opening a pull request. For a reproducible
+problem, [open an issue](https://github.com/aldifhr/fhraQA/issues/new/choose) with the FhraQA
+version, operating system, runtime, and relevant logs.
 
 ## License
 
-Fhra is licensed under the [MIT License](./LICENSE).
+FhraQA is licensed under the [MIT License](./LICENSE).
